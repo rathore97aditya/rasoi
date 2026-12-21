@@ -1,2 +1,23 @@
-# rasoi
-Our Personal Rasoi
+# Rasoi
+
+Our Personal Rasoi.
+
+A small Android app for planning breakfast, lunch and dinner for the week, keeping a recipe book
+and pantry, and building the grocery list. Java, no libraries. Sync between phones is optional and
+goes through your own Google Sheet (`sync/Code.gs`, see `SETUP.md`).
+
+## Install
+Open this repository's **Releases** page on the phone and tap `rasoi.apk`. After that the app
+shows **Update available** when there is a newer version.
+
+## How an update reaches the phone
+1. A push to `main` runs `.github/workflows/release.yml`: tests, build, sign, publish.
+2. The release holds `rasoi.apk` and `version.json` (version number and SHA-256).
+3. The app reads `version.json`, compares version numbers, downloads, checks the hash and hands
+   the APK to Android, which also checks the signing key and asks you to confirm.
+
+## Publishing from your own copy
+Add a repository secret `KEYSTORE_BASE64` with your signing key, base64 encoded, and change the
+certificate fingerprint in the workflow to match it.
+
+See `DESIGN.md` for how the app is put together.

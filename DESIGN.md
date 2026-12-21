@@ -1,0 +1,66 @@
+# Rasoi 0.3: design note
+
+## What is in it
+- **Week:** breakfast, lunch, dinner for 7 days; several dishes per meal; eating out; fill from last week.
+- **Recipes:** 15 vegetarian, egg-free starters (amounts are my estimates for 2; edit them).
+- **Grocery:** built from the week's plan, scaled by servings, minus the pantry; tick, add by hand, share.
+- **Pantry:** what is at home.
+- **Cooked it (0.2):** one tap on a meal takes its ingredients out of stock; Undo puts them back.
+- **Sync:** optional, through your own Google Sheet.
+
+## Choices, and the Spring version of each
+| Choice | Why | In Spring terms |
+|---|---|---|
+| Native Java, no libraries | Your language, small APK (under 100 KB) | Plain Java before starters |
+| `core/` has no Android code | Tested on a normal JVM | Service layer without the web layer |
+| One JSON file of records | Easy to sync and test; move to Room when it grows | A repository over one table |
+| Id, `updatedAt`, delete flag | Two phones can edit offline and still agree | Versioned rows, soft delete |
+| Last write wins, per record | Simple; two edits to one recipe keep the later one | No optimistic-lock error, just overwrite |
+
+Learning thread for this version: follow one tick from `GroceryScreen` to `Store.setBought`,
+`changed()`, `SyncClient.request` and `doPost` in `Code.gs`. It is a controller, service and
+repository round trip with no framework doing it for you.
+
+## How "Cooked it" works
+It is a ledger, like a payment ledger and a balance. Cooking never overwrites a pantry amount.
+It adds one record (`Cooking.cook`) listing what the meal used, and stock is computed on read:
+the amount you last typed minus those entries (`Store.pantry`).
+
+- Two phones cooking different meals offline both count. Overwriting amounts would lose one.
+- Undo deletes the entry. The record id is `cooked:<meal>`, an idempotency key, so a meal is
+  never taken off twice.
+- Typing a new amount starts a fresh balance.
+- A cooked meal leaves the grocery list, and ticks on what you bought for it still add up.
+- If stock is in grams and the recipe says "1 onion" or "1 cup rice", it uses rough weights
+  (`Estimates.java`) and says "about". Packets and bunches are left for you to check.
+- The sheet's Pantry tab still shows the amounts as typed, so the script did not need to change.
+  The cooked entries are in its `data` tab.
+
+## Sync options
+1. **Google Sheet + Apps Script (picked).** Free, no server, no Google Cloud project, and Claude can
+   read the sheet with your Drive connection. Weak points: a shared phrase instead of sign-in, a few
+   seconds per sync, no live updates.
+2. **Sheets API with Google sign-in.** Proper accounts, but needs a Cloud project, consent screen
+   and signing setup.
+3. **Firebase.** Live sync and free for this size, but Claude cannot read it directly.
+
+Claude reads the sheet's tabs (Week plan, Grocery, Pantry, Recipes). They are rebuilt on every
+sync, so edits typed into them are lost. Having Claude suggest a week back into the app is a later step.
+
+## Good next steps
+1. Ticked groceries go into the pantry.
+2. Claude suggests next week's plan into an inbox in the app.
+3. Calories or protein per meal, reminders to soak rajma and chickpeas, a home-screen widget.
+
+## Updates
+GitHub Actions is the build server: push to `main`, and it tests, builds, signs and publishes a
+release. The app is the consumer that polls `version.json` (at most hourly, when opened). Think of
+a CI pipeline publishing an artifact with a checksum, and a client that only moves forward.
+
+## Building it yourself
+- GitHub builds releases with Gradle. Android Studio can open the folder too.
+- Linux: `./build.sh` (no update check in a hand build). Tests: compile `core/` and `test/` with
+  `org.json` on the classpath, run `CoreTest`; start `node test/mock-server.js`, run `SyncTest`.
+- Keep your signing key. An update signed with another key will not install over the app.
+- Google plans to check developer identity for apps installed outside app stores, expanding
+  worldwide in 2027. Revisit before then.

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Builds the APK with Ubuntu's Android tools (no Android Studio, no Gradle).
+#   sudo apt-get install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 openjdk-21-jdk-headless
+# On a Mac, use Android Studio with the Gradle files instead.
+set -eu
+cd "$(dirname "$0")"
+JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
+OUT=build/manual
+rm -rf "$OUT" && mkdir -p "$OUT/classes"
+# A hand build leaves updateRepo empty, which turns the update check off.
+sed -e 's|<manifest |<manifest package="app.rasoi" |' -e "s|\${updateRepo}|${UPDATE_REPO:-}|" \
+    app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+aapt2 compile --dir app/src/main/res -o "$OUT/res.zip"
+aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 \
+    --version-code 3 --version-name 0.3 --debug-mode -o "$OUT/unaligned.apk" "$OUT/res.zip"
+# Java 8 syntax only, and no lambdas: dalvik-exchange cannot turn them into Android code.
+javac -source 8 -target 8 -encoding UTF-8 -nowarn -bootclasspath "$JAR" -d "$OUT/classes" \
+    $(find app/src/main/java -name '*.java')
+if javap -c -p $(find "$OUT/classes" -name '*.class') | grep -q invokedynamic; then
+    echo "A lambda or method reference slipped in; use an anonymous class." >&2; exit 1
+fi
+dalvik-exchange --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/classes"
+(cd "$OUT" && zip -q unaligned.apk classes.dex)
+zipalign -f 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
+[ -f app/debug.keystore ] || keytool -genkeypair -keystore app/debug.keystore -storepass android \
+    -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Rasoi Debug"
+apksigner sign --ks app/debug.keystore --ks-pass pass:android --out build/rasoi-debug.apk "$OUT/aligned.apk"
+apksigner verify --verbose build/rasoi-debug.apk
+ls -l build/rasoi-debug.apk

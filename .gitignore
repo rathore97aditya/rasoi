@@ -1,0 +1,9 @@
+# Never commit the signing key or anything built.
+*.keystore
+*.jks
+signing-key*.txt
+build/
+.gradle/
+local.properties
+*.apk
+*.idsig

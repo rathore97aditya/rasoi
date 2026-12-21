@@ -1,0 +1,74 @@
+name: Release
+
+# Every change to the app on main becomes a new version the phones are offered.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '*.gradle', '.github/workflows/release.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Add the KEYSTORE_BASE64 secret under Settings > Secrets and variables > Actions"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > app/debug.keystore
+
+      - name: Test the logic and the two-phone sync
+        run: |
+          curl -sSfL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir -p /tmp/t
+          javac -nowarn -d /tmp/t -cp /tmp/json.jar app/src/main/java/app/rasoi/core/*.java test/*.java
+          java -cp /tmp/t:/tmp/json.jar CoreTest
+          node test/mock-server.js & server=$!
+          sleep 2
+          java -cp /tmp/t:/tmp/json.jar SyncTest
+          kill $server
+
+      - name: Build
+        run: |
+          code=$((100 + GITHUB_RUN_NUMBER))
+          name="0.3.$GITHUB_RUN_NUMBER"
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          gradle --no-daemon :app:assembleRelease \
+            -PversionCode=$code -PversionName=$name -PupdateRepo=$GITHUB_REPOSITORY
+
+      - name: Check the key, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          # Refuse to publish a build the installed app could not accept.
+          "$signer" verify --print-certs "$apk" | grep -q 6a5875c156ab005256e2edf5a92beb3bde777c46602065aff94097267bd3957c \
+            || { echo "::error::Signed with a different key than the app on the phones"; exit 1; }
+          cp "$apk" rasoi.apk
+          sha=$(sha256sum rasoi.apk | cut -d' ' -f1)
+          printf '{"versionCode":%s,"versionName":"%s","apkUrl":"https://github.com/%s/releases/download/v%s/rasoi.apk","sha256":"%s"}\n' \
+            "$CODE" "$NAME" "$GITHUB_REPOSITORY" "$NAME" "$sha" > version.json
+          gh release create "v$NAME" rasoi.apk version.json --title "Rasoi $NAME" \
+            --notes "$(git log -1 --pretty=%s)" --target "$GITHUB_SHA" --latest
