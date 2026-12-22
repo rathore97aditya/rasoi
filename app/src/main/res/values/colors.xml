@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The logo keeps its own colours. The launcher one must not follow dark mode: the app's
+         accent turns pale there, which made the icon look faded. -->
+    <color name="logo_background">#8A2E0E</color>
+    <color name="logo">#8A2E0E</color>
     <color name="primary">#A23F1B</color>
     <color name="on_primary">#FFFFFF</color>
     <color name="tint">#FFDBCF</color>

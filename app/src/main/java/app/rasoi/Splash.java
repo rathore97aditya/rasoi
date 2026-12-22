@@ -46,8 +46,8 @@ final class Splash extends View {
         super(activity);
         this.after = after;
         dp = getResources().getDisplayMetrics().density;
-        fill.setColor(Ui.PRIMARY);
-        steam.setColor(Ui.PRIMARY);
+        fill.setColor(activity.getColor(R.color.logo));
+        steam.setColor(activity.getColor(R.color.logo));
         steam.setStyle(Paint.Style.STROKE);
         steam.setStrokeCap(Paint.Cap.ROUND);
         steam.setStrokeWidth(5 * dp);
