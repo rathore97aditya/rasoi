@@ -136,7 +136,7 @@ public final class Store {
         JSONArray ing = new JSONArray();
         for (Ingredient i : r.ingredients) ing.put(encode(i));
         return new JSONObject().put("name", r.name).put("meals", r.meals).put("servings", r.servings)
-                .put("ingredients", ing).put("method", r.method).put("side", r.side);
+                .put("ingredients", ing).put("method", r.method).put("side", r.side).put("video", r.video);
     }
 
     private static Recipe decodeRecipe(Rec rec) {
@@ -146,6 +146,7 @@ public final class Store {
         r.meals = rec.data.optString("meals");
         r.servings = Math.max(1, rec.data.optInt("servings", 2));
         r.method = rec.data.optString("method");
+        r.video = Videos.link(rec.data.optString("video"));
         r.side = rec.data.has("side") ? rec.data.optBoolean("side") : Recipe.looksLikeSide(r.name);
         JSONArray ing = rec.data.optJSONArray("ingredients");
         for (int i = 0; ing != null && i < ing.length(); i++) {

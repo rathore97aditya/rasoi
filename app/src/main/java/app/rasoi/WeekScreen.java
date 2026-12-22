@@ -12,6 +12,7 @@ import app.rasoi.core.Dates;
 import app.rasoi.core.PlanEntry;
 import app.rasoi.core.Recipe;
 import app.rasoi.core.Suggester;
+import app.rasoi.core.Videos;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -314,14 +315,28 @@ final class WeekScreen {
 
     private void dishMenu(final PlanEntry entry, final Recipe recipe, String name) {
         final boolean cooked = Cooking.isCooked(app.store, entry.id);
-        final String[] labels = recipe == null ? new String[] {"Remove from this meal"}
-                : cooked ? new String[] {"View recipe", "Undo cooked", "Remove from this meal"}
-                : new String[] {"View recipe", "Cooked it", "Change servings", "Remove from this meal"};
+        List<String> options = new ArrayList<String>();
+        if (recipe != null) {
+            options.add("View recipe");
+            options.add(recipe.video.isEmpty() ? "Search YouTube" : "Watch video");
+            if (cooked) {
+                options.add("Undo cooked");
+            } else {
+                options.add("Cooked it");
+                options.add("Change servings");
+            }
+        }
+        options.add("Remove from this meal");
+        final String[] labels = options.toArray(new String[0]);
         new AlertDialog.Builder(app).setTitle(name)
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         String choice = labels[which];
                         if (choice.startsWith("View")) new RecipeScreen(app).view(recipe.id);
+                        else if (choice.equals("Watch video")) new RecipeScreen(app).open(recipe.video);
+                        else if (choice.equals("Search YouTube")) {
+                            new RecipeScreen(app).open(Videos.search(recipe.name));
+                        }
                         else if (choice.equals("Cooked it")) cooked(entry);
                         else if (choice.startsWith("Undo")) undoCooked(entry);
                         else if (choice.startsWith("Change")) servings(entry);

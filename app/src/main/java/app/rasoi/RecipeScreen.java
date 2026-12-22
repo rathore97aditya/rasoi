@@ -1,8 +1,11 @@
 package app.rasoi;
 
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.view.View;
@@ -14,6 +17,7 @@ import android.widget.TextView;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Recipe;
+import app.rasoi.core.Videos;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -57,7 +61,7 @@ final class RecipeScreen {
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0);
             card.addView(name);
-            TextView about = ui.text(meals(r), 12, Ui.MUTED);
+            TextView about = ui.text((r.video.isEmpty() ? "" : "▶  ") + meals(r), 12, Ui.MUTED);
             about.setLines(1);
             about.setEllipsize(TextUtils.TruncateAt.END);
             about.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(6));
@@ -89,6 +93,19 @@ final class RecipeScreen {
         TextView about = ui.text(meals(r) + "  ·  serves " + r.servings, 13, Ui.MUTED);
         about.setPadding(ui.dp(4), ui.dp(8), 0, 0);
         sheet.body.addView(about);
+        LinearLayout video = ui.row();
+        action(video, r.video.isEmpty() ? "▶ Search YouTube" : "▶ Watch video", new View.OnClickListener() {
+            public void onClick(View v) { open(r.video.isEmpty() ? Videos.search(r.name) : r.video); }
+        });
+        action(video, r.video.isEmpty() ? "Add a link" : "Change link", new View.OnClickListener() {
+            public void onClick(View v) { askLink(sheet, r); }
+        });
+        sheet.body.addView(video, Ui.match());
+        if (r.video.isEmpty()) {
+            TextView how = ui.text("To save one: in YouTube tap Share, pick Rasoi, then this recipe.", 12, Ui.MUTED);
+            how.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
+            sheet.body.addView(how);
+        }
         sheet.body.addView(ui.heading("Ingredients"));
         for (Ingredient i : r.ingredients) {
             LinearLayout line = ui.row();
@@ -136,6 +153,83 @@ final class RecipeScreen {
         sheet.show();
     }
 
+    /** In the YouTube app if there is one, else the browser. */
+    void open(String link) {
+        try {
+            app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+        } catch (ActivityNotFoundException e) {
+            app.toast("No app can open YouTube links");
+        }
+    }
+
+    private void askLink(final Sheet sheet, final Recipe r) {
+        final EditText input = ui.input("Paste a YouTube link", r.video);
+        input.setSingleLine();
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Video for " + r.name).setView(input)
+                .setPositiveButton("Save", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                String typed = input.getText().toString().trim();
+                String link = Videos.link(typed);
+                if (!typed.isEmpty() && link.isEmpty()) {
+                    input.setError("That is not a YouTube video link");
+                    return;
+                }
+                dialog.dismiss();
+                sheet.dialog.dismiss();
+                saveVideo(r.id, link);
+            }
+        });
+    }
+
+    private void saveVideo(String id, String link) {
+        // Read it again: a sync may have changed the recipe while you were choosing.
+        Recipe r = app.store.recipe(id);
+        if (r == null) return;
+        r.video = link;
+        try {
+            app.store.saveRecipe(r);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
+        view(id);
+    }
+
+    /** A video shared to Rasoi from YouTube: which recipe is it for? */
+    void attach(final String link) {
+        final List<Recipe> recipes = app.store.recipes();
+        String[] names = new String[recipes.size() + 1];
+        names[0] = "＋ New recipe with this video";
+        for (int i = 0; i < recipes.size(); i++) {
+            names[i + 1] = recipes.get(i).name + (recipes.get(i).video.isEmpty() ? "" : "  ▶");
+        }
+        new AlertDialog.Builder(app).setTitle("Save this video to")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) {
+                            Recipe fresh = new Recipe();
+                            fresh.video = link;
+                            edit(fresh);
+                            return;
+                        }
+                        final Recipe r = recipes.get(which - 1);
+                        if (r.video.isEmpty() || r.video.equals(link)) {
+                            saveVideo(r.id, link);
+                            return;
+                        }
+                        app.confirm("Replace the video saved for " + r.name + "?", "Replace", new Runnable() {
+                            public void run() { saveVideo(r.id, link); }
+                        });
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
     private void action(LinearLayout row, String label, View.OnClickListener click) {
         LinearLayout.LayoutParams p = Ui.weight();
         p.setMargins(ui.dp(3), ui.dp(6), ui.dp(3), 0);
@@ -181,6 +275,12 @@ final class RecipeScreen {
         final EditText method = multiline(r.method, 3);
         form.addView(method, Ui.match());
 
+        form.addView(ui.text("YouTube link (optional)", 13, Ui.MUTED));
+        final EditText video = ui.input("https://youtu.be/…", r.video);
+        video.setSingleLine();
+        video.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        form.addView(video, Ui.match());
+
         ScrollView scroll = new ScrollView(app);
         scroll.addView(form);
         final AlertDialog dialog = new AlertDialog.Builder(app)
@@ -199,6 +299,13 @@ final class RecipeScreen {
                     name.setError("Give it a name");
                     return;
                 }
+                String typed = video.getText().toString().trim();
+                if (!typed.isEmpty() && Videos.link(typed).isEmpty()) {
+                    video.setError("That is not a YouTube video link");
+                    video.requestFocus();
+                    return;
+                }
+                r.video = Videos.link(typed);
                 String meals = "";
                 for (int i = 0; i < 3; i++) if (boxes[i].isChecked()) meals += "BLD".charAt(i);
                 r.meals = meals.isEmpty() ? "BLD" : meals;

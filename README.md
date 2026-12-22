@@ -14,6 +14,9 @@ ML Kit) or, if you choose and add your own key, by Gemini.
 Dishes and groceries show as picture cards with "ADD +" and "− +". Photos are free-licence ones
 fetched from Wikipedia the first time and kept on the phone (credits under Sync), or your own.
 
+A recipe can hold a YouTube link: paste it, or share the video from YouTube to Rasoi and pick the
+recipe. It syncs to the other phone. Without one, a button searches YouTube for the dish.
+
 ## Install
 Open this repository's **Releases** page on the phone and tap `rasoi.apk`. After that the app
 shows **Update available** when there is a newer version.

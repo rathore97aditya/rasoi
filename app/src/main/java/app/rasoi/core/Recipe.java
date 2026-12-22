@@ -11,6 +11,8 @@ public final class Recipe {
     public int servings = 2;
     public List<Ingredient> ingredients = new ArrayList<Ingredient>();
     public String method = "";
+    /** A YouTube link, or "". */
+    public String video = "";
     /** Served with a main (roti, rice), never suggested as a meal on its own. */
     public boolean side;
 

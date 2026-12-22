@@ -477,6 +477,36 @@ public class CoreTest {
         check(Photos.emoji("paneer bhurji").equals("🧀") && Photos.emoji("qqq").equals("🍽️"), "emoji");
     }
 
+    // ---- recipe videos ----
+
+    static void videos() throws Exception {
+        String clean = "https://www.youtube.com/watch?v=abcDEF_-123";
+        for (String in : new String[] {clean, "https://youtu.be/abcDEF_-123?si=tracking",
+                "Watch this https://youtube.com/shorts/abcDEF_-123 now", "youtu.be/abcDEF_-123",
+                "https://m.youtube.com/watch?app=desktop&v=abcDEF_-123&feature=share",
+                "https://www.youtube.com/live/abcDEF_-123"}) {
+            check(Videos.link(in).equals(clean), in);
+        }
+        check(Videos.link("https://youtu.be/abcDEF_-123?t=90").equals(clean + "&t=90"), "start time");
+        for (String in : new String[] {"", "https://example.com/watch?v=abcDEF_-123",
+                "https://youtube.com.example.com/watch?v=abcDEF_-123", "https://notyoutube.com/watch?v=abcDEF_-123",
+                "https://example.com/youtu.be/abcDEF_-123", "https://youtu.be/short",
+                "https://youtu.be/abcDEF_-1234", "intent://youtube", "javascript:alert(1)"}) {
+            check(Videos.link(in).isEmpty(), in);
+        }
+        check(Videos.link(null).isEmpty(), "no text");
+        check(Videos.search("Aloo gobi").endsWith("search_query=Aloo+gobi+recipe"), "search");
+
+        Store s = new Store();
+        Recipe r = new Recipe();
+        r.name = "Test";
+        r.video = clean;
+        s.saveRecipe(r);
+        Store other = new Store();
+        other.merge(s.toArray());
+        check(other.recipe(r.id).video.equals(clean), "video syncs");
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -573,6 +603,7 @@ public class CoreTest {
         gemini();
         invoices();
         pictures();
+        videos();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

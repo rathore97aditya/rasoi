@@ -23,6 +23,7 @@ import app.rasoi.core.Dates;
 import app.rasoi.core.Seed;
 import app.rasoi.core.Store;
 import app.rasoi.core.SyncClient;
+import app.rasoi.core.Videos;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -102,7 +103,7 @@ public class MainActivity extends Activity {
         showLastCrash();
         // Coming back from the recent apps list must not read the same pictures again.
         if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-            scan.onShared(getIntent());
+            shared(getIntent());
         }
     }
 
@@ -119,6 +120,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        shared(intent);
+    }
+
+    /** Text shared to Rasoi is a video link; pictures and PDFs are bills. */
+    private void shared(Intent intent) {
+        if (Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
+            CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            String link = Videos.link(text == null ? null : text.toString());
+            if (link.isEmpty()) toast("Rasoi can only take a YouTube video link");
+            else new RecipeScreen(this).attach(link);
+            return;
+        }
         scan.onShared(intent);
     }
 
