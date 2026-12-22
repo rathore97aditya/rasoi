@@ -112,17 +112,42 @@ $adb shell wm density 440
 open
 tap "Sync" && shot 16-sync-set-up || true
 
-# The whole tour, a picture of every step; your saved data must come out of it unchanged.
+# The whole tour, a picture of every step, pressing what each hands-on step asks for. Your saved
+# data must come out of it unchanged.
 $adb shell wm size 1080x2340
 $adb shell wm density 440
 open
 before=$($adb shell run-as app.rasoi md5sum files/rasoi.json)
+$adb logcat -c
 tap "tour of the app" && tapText "Full tour" || true
+shows() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null; $adb shell cat /sdcard/ui.xml | grep -q "content-desc=\"$1"; }
 for n in $(seq 1 25); do
-    shot "tour-$(printf %02d $n)"
-    tap "tour next" || break
+    name=tour-$(printf %02d $n)
+    shot "$name"
+    line=$($adb logcat -d -s RasoiTour:D | grep "step $n press" | tail -1 || true)
+    if [ -n "$line" ]; then
+        set -- $(echo "$line" | sed 's/.* press \([0-9]*\) \([0-9]*\) goes=\(.*\)/\1 \2 \3/' | tr -d '\r')
+        $adb shell input tap "$1" "$2"
+        sleep 6
+        shot "$name-pressed"
+        # Some presses lead straight on to the next step.
+        [ "$3" = true ] && continue
+        # Close whatever the press opened, such as a list of days.
+        shows "tour next" || { $adb shell input keyevent BACK; sleep 3; shot "$name-closed"; }
+    fi
+    tap "tour next" || true
 done
 shot tour-after
+echo "hands-on presses that registered:"
+$adb logcat -d -s RasoiTour:D | grep -c " done" || true
+$adb logcat -d -s RasoiTour:D | grep " done" || true
+
+# Skip section: from the first step, five skips reach the end.
+tap "tour of the app" && tapText "Full tour" || true
+for n in 1 2 3 4 5; do
+    tap "tour skip section" || true
+    shot "skip-$n"
+done
 after=$($adb shell run-as app.rasoi md5sum files/rasoi.json)
 echo "data before: $before"
 echo "data after:  $after"

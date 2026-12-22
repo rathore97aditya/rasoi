@@ -165,11 +165,13 @@ final class PantryScreen {
             }), Ui.match());
         } else {
             String amount = Units.number(i.qty) + (i.unit.isEmpty() ? "" : " " + i.unit);
-            card.addView(ui.stepper(amount, new View.OnClickListener() {
+            View amounts = ui.stepper(amount, new View.OnClickListener() {
                 public void onClick(View v) { adjust(item, -step); }
             }, new View.OnClickListener() {
                 public void onClick(View v) { adjust(item, step); }
-            }), Ui.match());
+            });
+            amounts.setTag("t-step");
+            card.addView(amounts, Ui.match());
         }
         return card;
     }

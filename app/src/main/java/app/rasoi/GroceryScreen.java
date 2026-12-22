@@ -77,7 +77,9 @@ final class GroceryScreen {
         row.setBackground(ui.fill(Ui.CARD, 24));
         row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
         row.addView(view("To buy" + (waiting > 0 ? "  ·  " + waiting : ""), false), Ui.weight());
-        row.addView(view("At home", true), Ui.weight());
+        View home = view("At home", true);
+        home.setTag("t-athome");
+        row.addView(home, Ui.weight());
         LinearLayout.LayoutParams p = Ui.match();
         p.setMargins(0, ui.dp(8), 0, ui.dp(12));
         row.setTag("t-switch");

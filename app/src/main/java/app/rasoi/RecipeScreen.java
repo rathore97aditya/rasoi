@@ -59,8 +59,10 @@ final class RecipeScreen {
         EditText search = ui.search("Search dishes or ingredients", app.recipeSearch);
         LinearLayout.LayoutParams sp = Ui.match();
         sp.setMargins(0, ui.dp(8), 0, ui.dp(8));
-        search.setTag("t-search");
-        page.addView(search, sp);
+        LinearLayout finding = ui.column();
+        finding.setTag("t-search");
+        finding.addView(search, sp);
+        page.addView(finding, Ui.match());
         Ui.watch(search, new Ui.Text() {
             public void changed(String s) {
                 app.recipeSearch = s;
@@ -83,7 +85,8 @@ final class RecipeScreen {
                         }
                     }), p);
         }
-        page.addView(chips, Ui.match());
+        chips.setTag("t-chips");
+        finding.addView(chips, Ui.match());
 
         LinearLayout.LayoutParams rp = Ui.match();
         rp.setMargins(0, ui.dp(8), 0, 0);
@@ -132,6 +135,7 @@ final class RecipeScreen {
         FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(ui.dp(40), ui.dp(40),
                 Gravity.BOTTOM | Gravity.END);
         pp.setMargins(0, 0, ui.dp(6), ui.dp(6));
+        plus.setTag("t-card-plus");
         photo.addView(plus, pp);
         card.addView(photo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(124)));
         TextView name = ui.medium(r.name, 15, Ui.TEXT);

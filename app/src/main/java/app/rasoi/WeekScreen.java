@@ -108,6 +108,7 @@ final class WeekScreen {
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         np.setMargins(ui.dp(8), 0, 0, 0);
+        next.setTag("t-next");
         row.addView(next, np);
         row.setTag("t-weekhead");
         page.addView(row, Ui.match());
@@ -168,6 +169,7 @@ final class WeekScreen {
     /** The open day: each planned meal with its main course and sides; empty meals in one quiet line. */
     private View dayOpen(final String date, List<PlanEntry> plan) {
         LinearLayout card = ui.column();
+        card.setTag("t-today");
         card.setBackground(ui.fill(Ui.CARD, 24));
         card.setPadding(ui.dp(14), ui.dp(10), ui.dp(10), ui.dp(12));
 
@@ -471,6 +473,7 @@ final class WeekScreen {
         if (sides.isEmpty()) return;
         sheet.body.addView(ui.heading("Sides"));
         chips(sheet, date, meal, sides);
+        sheet.body.getChildAt(sheet.body.getChildCount() - 1).setTag("t-sides");
     }
 
     /** One tap on a name adds it to the meal. */
