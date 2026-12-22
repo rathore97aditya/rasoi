@@ -99,7 +99,7 @@ final class Tour {
                 .open("t-plus", "tap the +."));
         s.add(new Step(0, 0, false, PICK_DISH, "t-sides", "Picking a dish",
                 "Sides are one tap. Main courses are below, and you can ask for a suggestion or type anything.")
-                .press("t-sides", "add a side.", "Added to tonight's dinner.", "t-today"));
+                .press("t-sides", "add a side.", "Added to tonight's dinner.", "t-meal-D"));
         s.add(new Step(0, 0, false, NONE, "t-day", "Other days", "Other days stay on one line.")
                 .press("t-day", "open this day.", "The whole day, the same way as today.", "t-today"));
         s.add(new Step(0, 0, false, NONE, "t-plan", "Plan quickly",
@@ -360,8 +360,12 @@ final class Tour {
                             y + target.getHeight() + pad);
                     // The card goes to the other half from whatever has to be pressed.
                     float middle = spot.hole.centerY();
-                    View press = !tried && s.act != null ? target.findViewWithTag(s.act) : null;
-                    if (press != null) {
+                    View held = !tried && s.act != null ? target.findViewWithTag(s.act) : null;
+                    List<View> buttons = new ArrayList<View>();
+                    if (held != null) pressables(held, buttons);
+                    if (!buttons.isEmpty()) {
+                        // The second of a set, where there is one: the first is often already chosen.
+                        View press = buttons.get(buttons.size() > 1 ? 1 : 0);
                         int[] there = new int[2];
                         press.getLocationOnScreen(there);
                         middle = there[1] - ours[1] + press.getHeight() / 2f;
@@ -379,6 +383,18 @@ final class Tour {
                 mine.setVisibility(View.VISIBLE);
             }
         });
+    }
+
+    private static void pressables(View v, List<View> out) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v.hasOnClickListeners()) {
+            out.add(v);
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) pressables(group.getChildAt(i), out);
+        }
     }
 
     /**

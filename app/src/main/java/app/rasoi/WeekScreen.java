@@ -196,7 +196,12 @@ final class WeekScreen {
         for (int m = 0; m < MEALS.length; m++) {
             List<PlanEntry> dishes = in(plan, date, MEALS[m]);
             if (dishes.isEmpty()) empty.add(m);
-            else meal(card, date, m, dishes);
+            else {
+                LinearLayout block = ui.column();
+                block.setTag("t-meal-" + MEALS[m]);
+                meal(block, date, m, dishes);
+                card.addView(block, Ui.match());
+            }
         }
 
         if (!empty.isEmpty()) {
