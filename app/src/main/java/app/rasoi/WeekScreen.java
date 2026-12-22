@@ -751,7 +751,7 @@ final class WeekScreen {
         final boolean[] changed = {false};
         String one = Household.cooks(1, recipe);
         String unit = Household.unitWord(1, recipe);
-        String note = Household.unit(recipe) == Household.ROUGH ? "Same is one serving"
+        String note = Household.unit(recipe) == Household.ROUGH ? "Same"
                 : "1 " + unit;
         TextView about = ui.text((one.isEmpty() ? "" : note + " is about " + one + ". ")
                 + "Saved for this dish.", 13, Ui.MUTED);
