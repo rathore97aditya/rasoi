@@ -14,6 +14,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -37,6 +38,8 @@ import java.io.StringWriter;
  */
 public class MainActivity extends Activity {
     private static final String[] TABS = {"Week", "Grocery", "Recipes", "Pantry", "Sync"};
+    private static final String[] ICONS = {"📅", "🛒", "🍲", "🥕", "🔄"};
+    private static final int PHOTO = 21;
 
     Store store;
     Ui ui;
@@ -53,6 +56,9 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler();
     Updater updater;
     ScanFlow scan;
+    Images images;
+    /** The dish or grocery a photo is being chosen for. */
+    private String photoFor = "";
     static final int PANTRY = 3;
     private boolean syncing;
     private boolean syncAgain;
@@ -80,10 +86,12 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("rasoi", Context.MODE_PRIVATE);
         keepCrashReports();
         ui = new Ui(this);
+        images = new Images(this, ui);
         week = Dates.weekStart(Dates.today());
         if (state != null) {
             tab = state.getInt("tab", 0);
             week = state.getString("week", week);
+            photoFor = state.getString("photoFor", "");
         }
         file = new File(getFilesDir(), "rasoi.json");
         loadData();
@@ -104,6 +112,7 @@ public class MainActivity extends Activity {
         out.putInt("tab", tab);
         out.putString("week", week);
         out.putString("camera", scan.cameraUri);
+        out.putString("photoFor", photoFor);
     }
 
     /** Pictures shared while Rasoi is already open. */
@@ -116,6 +125,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == PHOTO) {
+            if (result == RESULT_OK && data != null && data.getData() != null) keepPhoto(data.getData(), photoFor);
+            return;
+        }
         scan.onResult(code, result, data);
     }
 
@@ -171,6 +184,69 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    /** Your own picture for a dish or grocery, in place of the one from the web. */
+    void changePhoto(final String name) {
+        if (!images.hasOwn(name)) {
+            pickPhoto(name);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Photo of " + name)
+                .setItems(new String[] {"Choose another from the phone", "Stop using my photo"},
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int which) {
+                                if (which == 0) {
+                                    pickPhoto(name);
+                                } else {
+                                    images.forgetOwn(name);
+                                    redraw();
+                                }
+                            }
+                        }).show();
+    }
+
+    private void pickPhoto(String name) {
+        photoFor = name;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(i, PHOTO);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("No app can pick pictures");
+        }
+    }
+
+    private void keepPhoto(final android.net.Uri picture, final String name) {
+        // Only a picture another app handed over properly, never a path into our own files.
+        if (name.isEmpty() || !"content".equals(picture.getScheme())) return;
+        new Thread(new Runnable() {
+            public void run() {
+                String problem = null;
+                try {
+                    images.keepOwn(picture, name);
+                } catch (Exception e) {
+                    problem = e.getMessage();
+                }
+                final String failed = problem;
+                handler.post(new Runnable() {
+                    public void run() {
+                        if (isDestroyed()) return;
+                        if (failed != null) {
+                            toast("Could not use it: " + failed);
+                            return;
+                        }
+                        images.changed(name);
+                        redraw();
+                        toast("Photo saved on this phone");
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** How many cards of about {@code cardDp} fit across: two on the Fold's cover screen, more when open. */
+    int columns(int cardDp) {
+        return Math.max(2, Math.min(6, getResources().getConfiguration().screenWidthDp / cardDp));
     }
 
     boolean wide() {
@@ -322,20 +398,31 @@ public class MainActivity extends Activity {
 
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
-        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout middle = new FrameLayout(this);
+        middle.addView(scroll, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        View plus = plusButton();
+        if (plus != null) {
+            FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+            fp.setMargins(0, 0, ui.dp(16), ui.dp(14));
+            middle.addView(plus, fp);
+        }
+        root.addView(middle, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout nav = ui.row();
         nav.setBackgroundColor(Ui.CARD);
         nav.setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4));
         for (int i = 0; i < TABS.length; i++) {
             final int index = i;
-            TextView item = ui.text(TABS[i], 13, i == tab ? Ui.PRIMARY : Ui.MUTED);
+            TextView item = ui.text(ICONS[i] + "\n" + TABS[i], 12, i == tab ? Ui.PRIMARY : Ui.MUTED);
             item.setGravity(Gravity.CENTER);
-            item.setSingleLine();
-            item.setMinHeight(ui.dp(48));
+            item.setLines(2);
+            item.setMinHeight(ui.dp(52));
+            item.setContentDescription(TABS[i]);
             if (i == tab) {
                 item.setTypeface(Typeface.DEFAULT_BOLD);
-                item.setBackground(ui.fill(Ui.TINT, 24));
+                item.setBackground(ui.fill(Ui.TINT, 18));
             }
             item.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { open(index); }
@@ -345,6 +432,23 @@ public class MainActivity extends Activity {
         root.addView(nav, Ui.match());
         setContentView(root);
         fill();
+    }
+
+    /** The floating "+" that adds whatever the tab is about, or null where there is nothing to add. */
+    private View plusButton() {
+        final String label = tab == 1 || tab == PANTRY ? "+  Add items" : tab == 2 ? "+  New recipe" : null;
+        if (label == null) return null;
+        TextView t = ui.button(label, true, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (tab == 2) new RecipeScreen(MainActivity.this).add();
+                else new AddSheet(MainActivity.this, tab == PANTRY).show();
+            }
+        });
+        t.setMinHeight(ui.dp(54));
+        t.setPadding(ui.dp(22), 0, ui.dp(22), 0);
+        t.setBackground(ui.fill(Ui.PRIMARY, 27));
+        t.setElevation(ui.dp(8));
+        return t;
     }
 
     void open(int index) {
@@ -366,7 +470,8 @@ public class MainActivity extends Activity {
         onSyncStatus = null;
         LinearLayout page = ui.column();
         int side = ui.dp(wide() ? 24 : 12);
-        page.setPadding(side, ui.dp(8), side, ui.dp(24));
+        // Room at the bottom so the floating "+" never covers the last row.
+        page.setPadding(side, ui.dp(8), side, ui.dp(96));
         // Focus sits on the page, so the keyboard does not pop up by itself.
         page.setFocusableInTouchMode(true);
         switch (tab) {

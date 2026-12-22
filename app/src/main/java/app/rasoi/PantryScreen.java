@@ -2,6 +2,9 @@ package app.rasoi;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.graphics.Typeface;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -12,7 +15,10 @@ import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Item;
 import app.rasoi.core.Names;
+import app.rasoi.core.Packs;
 import app.rasoi.core.Shopping;
+import app.rasoi.core.Units;
+import java.util.ArrayList;
 import java.util.List;
 
 /** What is already at home. */
@@ -57,49 +63,84 @@ final class PantryScreen {
         page.addView(row, Ui.match());
 
         LinearLayout ways = ui.row();
-        way(ways, "Speak", new View.OnClickListener() {
+        way(ways, "🎤 Speak", new View.OnClickListener() {
             public void onClick(View v) { app.scan.speak(); }
         });
-        way(ways, "Screenshot or PDF", new View.OnClickListener() {
+        way(ways, "📄 Invoice", new View.OnClickListener() {
             public void onClick(View v) { app.scan.pick(); }
         });
         if (ScanFlow.canTakePhoto()) {
-            way(ways, "Photo of bill", new View.OnClickListener() {
+            way(ways, "📷 Bill", new View.OnClickListener() {
                 public void onClick(View v) { app.scan.takePhoto(); }
             });
         }
         page.addView(ways, Ui.match());
-        page.addView(ui.text("You can also share order screenshots or invoice PDFs from Blinkit, Zepto or "
-                + "Amazon straight to Rasoi.", 13, Ui.MUTED));
+        page.addView(ui.text("Invoice takes a PDF or an order screenshot. You can also share either one "
+                + "from Blinkit, Zepto or Amazon straight to Rasoi.", 13, Ui.MUTED));
 
         page.addView(ui.heading("At home"));
         page.addView(ui.text("Amounts here are taken off the grocery list, and \"Cooked it\" uses them up. "
-                + "Tap an item to correct it. Ticking the grocery list does not add stock.", 13, Ui.MUTED));
+                + "Tap a picture to correct or remove it. Ticking the grocery list does not add stock.",
+                13, Ui.MUTED));
         page.addView(ui.button("Add something always in stock", false, new View.OnClickListener() {
             public void onClick(View v) { alwaysInStock(); }
         }), Ui.match());
 
-        LinearLayout card = ui.card();
-        for (final Item item : app.store.pantry()) {
-            LinearLayout line = ui.row();
-            Ingredient i = item.ingredient;
-            String suffix = item.staple ? "  ·  always in stock" : item.usedUp() ? "  ·  used up" : "";
-            TextView text = ui.text(IngredientParser.format(i) + suffix, 16,
-                    item.usedUp() ? Ui.MUTED : Ui.TEXT);
-            text.setPadding(0, ui.dp(10), 0, ui.dp(10));
-            text.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { edit(item); }
-            });
-            line.addView(text, Ui.weight());
-            line.addView(ui.button("✕", false, new View.OnClickListener() {
-                public void onClick(View v) {
-                    app.store.delete(item.id);
-                    app.changed();
-                }
-            }));
-            card.addView(line, Ui.match());
+        List<View> cells = new ArrayList<View>();
+        for (Item item : app.store.pantry()) cells.add(card(item));
+        if (!cells.isEmpty()) page.addView(ui.grid(cells, app.columns(128)), Ui.match());
+    }
+
+    /** A picture card: tap it to correct the amount; "−" and "+" move it by one pack. */
+    private View card(final Item item) {
+        final Ingredient i = item.ingredient;
+        LinearLayout card = ui.column();
+        card.setBackground(ui.fill(Ui.CARD, 14));
+        card.setElevation(ui.dp(1));
+        card.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+        View picture = app.images.tile(i.name, 14);
+        card.addView(picture, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(84)));
+        TextView name = ui.text(i.name, 13, item.usedUp() ? Ui.MUTED : Ui.TEXT);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4));
+        card.addView(name);
+        View.OnClickListener open = new View.OnClickListener() {
+            public void onClick(View v) { edit(item); }
+        };
+        picture.setOnClickListener(open);
+        name.setOnClickListener(open);
+        card.setOnClickListener(open);
+
+        final double step = Packs.step(i.name, i.unit);
+        if (item.staple) {
+            TextView always = ui.text("always in stock", 12, Ui.MUTED);
+            always.setGravity(Gravity.CENTER);
+            always.setMinHeight(ui.dp(34));
+            card.addView(always, Ui.match());
+        } else if (item.usedUp()) {
+            card.addView(ui.addPill(new View.OnClickListener() {
+                public void onClick(View v) { adjust(item, step); }
+            }), Ui.match());
+        } else {
+            String amount = Units.number(i.qty) + (i.unit.isEmpty() ? "" : " " + i.unit);
+            card.addView(ui.stepper(amount, new View.OnClickListener() {
+                public void onClick(View v) { adjust(item, -step); }
+            }, new View.OnClickListener() {
+                public void onClick(View v) { adjust(item, step); }
+            }), Ui.match());
         }
-        if (card.getChildCount() > 0) page.addView(card);
+        return card;
+    }
+
+    private void adjust(Item item, double delta) {
+        try {
+            Shopping.adjust(app.store, item, delta);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
     }
 
     private void way(LinearLayout row, String label, View.OnClickListener click) {
@@ -146,11 +187,20 @@ final class PantryScreen {
                 item.usedUp() ? "" : IngredientParser.format(item.ingredient));
         input.setSingleLine();
         new AlertDialog.Builder(app).setTitle("How much is at home?").setView(input)
+                .setNeutralButton("Photo", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { app.changePhoto(item.ingredient.name); }
+                })
+                .setNegativeButton("Remove", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        app.store.delete(item.id);
+                        app.changed();
+                    }
+                })
                 .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         if (save(item.id, input.getText().toString())) app.changed();
                     }
                 })
-                .setNegativeButton("Cancel", null).show();
+                .show();
     }
 }

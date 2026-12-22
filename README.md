@@ -11,6 +11,9 @@ photographing a bill. A shop invoice PDF (Amazon, Blinkit, Zepto) is read from i
 phone, with every row listed and fees and non-food unticked. Pictures are read on the phone (Google
 ML Kit) or, if you choose and add your own key, by Gemini.
 
+Dishes and groceries show as picture cards with "ADD +" and "− +". Photos are free-licence ones
+fetched from Wikipedia the first time and kept on the phone (credits under Sync), or your own.
+
 ## Install
 Open this repository's **Releases** page on the phone and tap `rasoi.apk`. After that the app
 shows **Update available** when there is a newer version.

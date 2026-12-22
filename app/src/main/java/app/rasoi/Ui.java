@@ -80,12 +80,72 @@ final class Ui {
 
     LinearLayout card() {
         LinearLayout l = column();
-        l.setBackground(fill(CARD, 14));
+        l.setBackground(fill(CARD, 16));
+        l.setElevation(dp(1));
         l.setPadding(dp(14), dp(10), dp(14), dp(10));
         LinearLayout.LayoutParams p = match();
         p.setMargins(0, 0, 0, dp(10));
         l.setLayoutParams(p);
         return l;
+    }
+
+    /** The white "ADD +" pill on a picture card. */
+    TextView addPill(View.OnClickListener click) {
+        TextView t = text("ADD +", 13, PRIMARY);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(34));
+        GradientDrawable d = fill(CARD, 9);
+        d.setStroke(dp(1), PRIMARY);
+        t.setBackground(d);
+        t.setOnClickListener(click);
+        t.setFocusable(true);
+        return t;
+    }
+
+    /** "− label +" in one solid pill, which an ADD button turns into. */
+    LinearLayout stepper(String label, View.OnClickListener less, View.OnClickListener more) {
+        LinearLayout row = row();
+        row.setBackground(fill(PRIMARY, 9));
+        row.addView(stepButton("−", less));
+        // Short forms so an amount fits on a narrow card.
+        TextView t = text(label.replace(" packet", " pkt").replace(" bunch", " bn"), 12, CARD);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setMaxLines(1);
+        row.addView(t, weight());
+        row.addView(stepButton("+", more));
+        return row;
+    }
+
+    private TextView stepButton(String sign, View.OnClickListener click) {
+        TextView t = text(sign, 18, CARD);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setGravity(Gravity.CENTER);
+        t.setMinWidth(dp(30));
+        t.setMinHeight(dp(34));
+        t.setOnClickListener(click);
+        t.setContentDescription(sign.equals("+") ? "more" : "less");
+        t.setFocusable(true);
+        return t;
+    }
+
+    /** Equal-width cells in rows of {@code columns}; the last row is padded so cells stay aligned. */
+    LinearLayout grid(java.util.List<View> cells, int columns) {
+        LinearLayout out = column();
+        LinearLayout row = null;
+        for (int i = 0; i < cells.size() || i % columns != 0; i++) {
+            if (i % columns == 0) {
+                row = row();
+                row.setGravity(Gravity.TOP);
+                row.setBaselineAligned(false);
+                out.addView(row, match());
+            }
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            p.setMargins(dp(4), dp(4), dp(4), dp(4));
+            row.addView(i < cells.size() ? cells.get(i) : new View(context), p);
+        }
+        return out;
     }
 
     EditText input(String hint, String value) {

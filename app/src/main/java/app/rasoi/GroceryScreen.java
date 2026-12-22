@@ -12,6 +12,8 @@ import app.rasoi.core.GroceryPlanner;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Item;
+import app.rasoi.core.Packs;
+import app.rasoi.core.Units;
 import java.util.List;
 
 /** What to buy for the week, by shop section. */
@@ -50,7 +52,7 @@ final class GroceryScreen {
             for (final GroceryPlanner.Line line : lines) {
                 if (!line.category.equals(category)) continue;
                 String label = line.name + (line.need > 0 ? "  ·  " + line.amount() : "");
-                card.addView(check(label, line.ticked, line.note, new Toggle() {
+                card.addView(check(line.name, label, line.ticked, line.note, new Toggle() {
                     public void set(boolean on) throws org.json.JSONException {
                         app.store.setBought(app.week, line.key, line.tickQty, on);
                     }
@@ -58,16 +60,12 @@ final class GroceryScreen {
             }
             for (final Item x : extras) {
                 if (!GroceryPlanner.category(x.ingredient.name).equals(category)) continue;
-                card.addView(check(IngredientParser.format(x.ingredient), x.done, "added by hand", new Toggle() {
+                card.addView(check(x.ingredient.name, IngredientParser.format(x.ingredient), x.done,
+                        "added by hand", new Toggle() {
                     public void set(boolean on) throws org.json.JSONException {
                         app.store.saveExtra(x.id, x.ingredient, on);
                     }
-                }, new View.OnClickListener() {
-                    public void onClick(View v) {
-                        app.store.delete(x.id);
-                        app.changed();
-                    }
-                }));
+                }, x.done ? null : amountStepper(x)));
             }
             if (card.getChildCount() == 0) continue;
             // On the wide screen, add to whichever column is shorter.
@@ -150,8 +148,33 @@ final class GroceryScreen {
         void set(boolean on) throws org.json.JSONException;
     }
 
-    private View check(String label, boolean ticked, String note, final Toggle toggle,
-                       View.OnClickListener remove) {
+    /** "−" below one pack takes the item off the list. */
+    private View amountStepper(final Item x) {
+        final Ingredient i = x.ingredient;
+        final double step = Packs.step(i.name, i.unit);
+        String amount = Units.number(i.qty <= 0 ? 1 : i.qty) + (i.unit.isEmpty() ? "" : " " + i.unit);
+        return ui.stepper(amount, new View.OnClickListener() {
+            public void onClick(View v) { change(x, (i.qty <= 0 ? 1 : i.qty) - step); }
+        }, new View.OnClickListener() {
+            public void onClick(View v) { change(x, (i.qty <= 0 ? 1 : i.qty) + step); }
+        });
+    }
+
+    private void change(Item x, double qty) {
+        try {
+            if (qty <= 1e-6) {
+                app.store.delete(x.id);
+            } else {
+                app.store.saveExtra(x.id, new Ingredient(x.ingredient.name, qty, x.ingredient.unit), x.done);
+            }
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
+    }
+
+    private View check(String name, String label, boolean ticked, String note, final Toggle toggle,
+                       View stepper) {
         LinearLayout row = ui.row();
         final CheckBox box = new CheckBox(app);
         box.setText(label);
@@ -178,8 +201,13 @@ final class GroceryScreen {
             t.setPadding(ui.dp(40), 0, 0, ui.dp(4));
             column.addView(t);
         }
+        LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(46), ui.dp(46));
+        tile.setMargins(0, ui.dp(4), ui.dp(6), ui.dp(4));
+        row.addView(app.images.tile(name, 10), tile);
         row.addView(column, Ui.weight());
-        if (remove != null) row.addView(ui.button("✕", false, remove));
+        if (stepper != null) {
+            row.addView(stepper, new LinearLayout.LayoutParams(ui.dp(112), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         return row;
     }
 }

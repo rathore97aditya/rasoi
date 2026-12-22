@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.graphics.Typeface;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -13,6 +14,8 @@ import android.widget.TextView;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Recipe;
+import java.util.ArrayList;
+import java.util.List;
 
 /** The recipe book: list, read, add, edit, delete. */
 final class RecipeScreen {
@@ -34,45 +37,109 @@ final class RecipeScreen {
         return sb.toString();
     }
 
+    void add() {
+        edit(new Recipe());
+    }
+
     void draw(LinearLayout page) {
-        page.addView(ui.button("New recipe", true, new View.OnClickListener() {
-            public void onClick(View v) { edit(new Recipe()); }
-        }), Ui.match());
         page.addView(ui.heading(app.store.recipes().size() + " recipes"));
+        List<View> cells = new ArrayList<View>();
         for (final Recipe r : app.store.recipes()) {
-            LinearLayout card = ui.card();
-            TextView name = ui.text(r.name, 16, Ui.TEXT);
+            LinearLayout card = ui.column();
+            card.setBackground(ui.fill(Ui.CARD, 16));
+            card.setElevation(ui.dp(1));
+            card.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(8));
+            card.addView(app.images.tile(r.name, 14),
+                    new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(118)));
+            TextView name = ui.text(r.name, 15, Ui.TEXT);
             name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0);
             card.addView(name);
-            card.addView(ui.text(meals(r) + "  ·  " + r.ingredients.size() + " ingredients", 13, Ui.MUTED));
+            TextView about = ui.text(meals(r), 12, Ui.MUTED);
+            about.setLines(1);
+            about.setEllipsize(TextUtils.TruncateAt.END);
+            about.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(6));
+            card.addView(about);
+            card.addView(ui.addPill(new View.OnClickListener() {
+                public void onClick(View v) { new WeekScreen(app).plan(r); }
+            }), Ui.match());
             card.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) { view(r.id); }
             });
-            page.addView(card);
+            cells.add(card);
         }
+        page.addView(ui.grid(cells, app.columns(170)), Ui.match());
     }
 
+    /** The big picture, then what goes in it and how. */
     void view(String id) {
         final Recipe r = app.store.recipe(id);
         if (r == null) return;
-        StringBuilder body = new StringBuilder(meals(r) + "  ·  serves " + r.servings + "\n\nIngredients\n");
-        for (Ingredient i : r.ingredients) body.append("• ").append(IngredientParser.format(i)).append('\n');
-        if (!r.method.isEmpty()) body.append("\nMethod\n").append(r.method);
-        new AlertDialog.Builder(app).setTitle(r.name).setMessage(body.toString())
-                .setPositiveButton("Edit", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) { edit(r); }
-                })
-                .setNeutralButton("Delete", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        app.confirm("Delete " + r.name + "?", "Delete", new Runnable() {
-                            public void run() {
-                                app.store.delete(r.id);
-                                app.changed();
-                            }
-                        });
+        final Sheet sheet = new Sheet(app, r.name);
+        sheet.body.addView(app.images.tile(r.name, 18),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(210)));
+        String credit = app.images.credit(r.name);
+        if (!credit.isEmpty()) {
+            TextView by = ui.text("Photo: " + credit + " (Wikimedia Commons)", 11, Ui.MUTED);
+            by.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
+            sheet.body.addView(by);
+        }
+        TextView about = ui.text(meals(r) + "  ·  serves " + r.servings, 13, Ui.MUTED);
+        about.setPadding(ui.dp(4), ui.dp(8), 0, 0);
+        sheet.body.addView(about);
+        sheet.body.addView(ui.heading("Ingredients"));
+        for (Ingredient i : r.ingredients) {
+            LinearLayout line = ui.row();
+            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38));
+            tile.setMargins(ui.dp(4), ui.dp(3), ui.dp(10), ui.dp(3));
+            line.addView(app.images.tile(i.name, 10), tile);
+            line.addView(ui.text(IngredientParser.format(i), 15, Ui.TEXT), Ui.weight());
+            sheet.body.addView(line);
+        }
+        if (!r.method.isEmpty()) {
+            sheet.body.addView(ui.heading("Method"));
+            sheet.body.addView(ui.text(r.method, 15, Ui.TEXT));
+        }
+        LinearLayout actions = ui.row();
+        action(actions, "Photo", new View.OnClickListener() {
+            public void onClick(View v) {
+                sheet.dialog.dismiss();
+                app.changePhoto(r.name);
+            }
+        });
+        action(actions, "Edit", new View.OnClickListener() {
+            public void onClick(View v) {
+                sheet.dialog.dismiss();
+                edit(r);
+            }
+        });
+        action(actions, "Delete", new View.OnClickListener() {
+            public void onClick(View v) {
+                app.confirm("Delete " + r.name + "?", "Delete", new Runnable() {
+                    public void run() {
+                        sheet.dialog.dismiss();
+                        app.store.delete(r.id);
+                        app.changed();
                     }
-                })
-                .setNegativeButton("Close", null).show();
+                });
+            }
+        });
+        sheet.footer.addView(ui.button("Add to week", true, new View.OnClickListener() {
+            public void onClick(View v) {
+                sheet.dialog.dismiss();
+                new WeekScreen(app).plan(r);
+            }
+        }), Ui.match());
+        sheet.footer.addView(actions, Ui.match());
+        sheet.show();
+    }
+
+    private void action(LinearLayout row, String label, View.OnClickListener click) {
+        LinearLayout.LayoutParams p = Ui.weight();
+        p.setMargins(ui.dp(3), ui.dp(6), ui.dp(3), 0);
+        row.addView(ui.button(label, false, click), p);
     }
 
     private void edit(final Recipe r) {

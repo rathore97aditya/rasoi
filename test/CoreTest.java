@@ -438,6 +438,45 @@ public class CoreTest {
         check(Invoice.read(w, known).isEmpty(), "no table");
     }
 
+    // ---- picture cards: pack sizes, one-tap stock changes and photo lookup ----
+
+    static void pictures() throws Exception {
+        check(Packs.pack("milk").qty == 500 && Packs.pack("milk").unit.equals("ml"), "milk pack");
+        check(Packs.pack("coriander").unit.equals("bunch"), "coriander pack");
+        check(Packs.pack("coriander powder").unit.equals("g"), "powder pack");
+        check(Packs.step("milk", "l") == 0.5, "milk step in litres");
+        check(Packs.step("onion", "") == 1, "counted onions");
+        check(Packs.step("atta", "g") == 1000, "atta step");
+
+        Store s = new Store();
+        s.savePantry("p1", new Ingredient("milk", 1, "l"));
+        Shopping.adjust(s, s.pantry().get(0), 0.5);
+        check(s.pantry().get(0).ingredient.qty == 1.5, "plus");
+        Shopping.adjust(s, s.pantry().get(0), -5);
+        check(s.pantry().get(0).usedUp(), "minus stops at zero");
+        Shopping.adjust(s, s.pantry().get(0), 0.5);
+        check(s.pantry().get(0).ingredient.qty == 0.5, "plus after empty");
+        s.savePantry("p2", new Ingredient("salt", 0, ""));
+        String before = s.save();
+        for (Item x : s.pantry()) if (x.staple) Shopping.adjust(s, x, 1);
+        check(s.save().equals(before), "a staple has no amount to change");
+
+        check(Photos.key("Green Chillies").equals("green-chilli"), "key");
+        check(Photos.title("Poha").equals("Pohay") && Photos.title("something else") == null, "titles");
+        check(Photos.searchUrl("aloo & gobi").endsWith("gsrsearch=aloo+%26+gobi"), "encoded");
+        check(Photos.searchUrl("x").contains("pilicense=free"), "free licences only");
+        Photos.Found f = Photos.parse("{\"query\":{\"pages\":[{\"thumbnail\":{\"source\":"
+                + "\"https://upload.wikimedia.org/a.jpg\"},\"pageimage\":\"A.jpg\"}]}}");
+        check(f.url.endsWith("a.jpg") && f.file.equals("A.jpg"), "found");
+        check(Photos.parse("{\"query\":{\"pages\":[{\"thumbnail\":{\"source\":\"https://example.com/a.jpg\"}}]}}")
+                == null, "other hosts refused");
+        check(Photos.parse("{}") == null, "nothing found");
+        String credit = Photos.parseCredit("{\"query\":{\"pages\":[{\"imageinfo\":[{\"extmetadata\":{"
+                + "\"Artist\":{\"value\":\"<a href='x'>A Cook</a>\"},\"LicenseShortName\":{\"value\":\"CC BY 4.0\"}}}]}]}}");
+        check(credit.equals("A Cook, CC BY 4.0"), credit);
+        check(Photos.emoji("paneer bhurji").equals("🧀") && Photos.emoji("qqq").equals("🍽️"), "emoji");
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -533,6 +572,7 @@ public class CoreTest {
         shopping();
         gemini();
         invoices();
+        pictures();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

@@ -70,6 +70,12 @@ list you check before `Shopping.addToPantry` changes anything.
   go to Google, and on the free tier it may use them to improve its products. Requests are sent with
   `store: false`.
 
+## Pictures (0.5.11)
+`Photos` (plain Java, tested) decides what to ask Wikipedia and reads the answer; `Images` caches.
+Only free-licence page images are requested and each is credited. None are stored in this repository,
+so the download stays the same size and new dishes get pictures too. Offline, or with fetching
+switched off, an emoji stands in. Your own photo replaces the web one on that phone only.
+
 ## Sync options
 1. **Google Sheet + Apps Script (picked).** Free, no server, no Google Cloud project, and Claude can
    read the sheet with your Drive connection. Weak points: a shared phrase instead of sign-in, a few

@@ -1,0 +1,302 @@
+package app.rasoi;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.graphics.Outline;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.LruCache;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import app.rasoi.core.Photos;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Pictures for dishes and groceries: your own photo if you chose one, else a free-licence one from
+ * Wikipedia kept on the phone, else an emoji. Nothing here is synced or needed for the app to work.
+ */
+final class Images {
+    /** Wikimedia asks every app to say what it is. No personal details in it. */
+    private static final String AGENT = "RasoiApp/0.5 (Android home recipe app)";
+    /** A name Wikipedia had no picture for is not asked about again for a week. */
+    private static final long ASK_AGAIN = 7L * 24 * 60 * 60 * 1000;
+
+    private final Context context;
+    private final Ui ui;
+    private final File folder;
+    private final SharedPreferences prefs;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newFixedThreadPool(2);
+    /** Views waiting for each name still being fetched. Touched on the main thread only. */
+    private final Map<String, List<ImageView>> waiting = new HashMap<String, List<ImageView>>();
+    private final LruCache<String, Bitmap> memory = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String key, Bitmap b) {
+            return b.getByteCount();
+        }
+    };
+    /** After a failed connection, leave it a minute instead of retrying on every redraw. */
+    private volatile long offlineUntil;
+
+    Images(Context context, Ui ui) {
+        this.context = context.getApplicationContext();
+        this.ui = ui;
+        folder = new File(this.context.getFilesDir(), "photos");
+        folder.mkdirs();
+        prefs = this.context.getSharedPreferences("photos", Context.MODE_PRIVATE);
+    }
+
+    boolean fromWeb() {
+        return prefs.getBoolean("web", true);
+    }
+
+    void setFromWeb(boolean on) {
+        prefs.edit().putBoolean("web", on).apply();
+    }
+
+    /** A rounded square with the emoji underneath and the photo, when there is one, on top. */
+    View tile(String name, int radiusDp) {
+        return tile(name, radiusDp, true);
+    }
+
+    /** {@code look} false keeps the emoji: for typed words that are not a dish or grocery yet. */
+    View tile(String name, int radiusDp, boolean look) {
+        FrameLayout frame = new FrameLayout(context);
+        frame.setBackground(ui.fill(Ui.TINT, radiusDp));
+        final int radius = ui.dp(radiusDp);
+        frame.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
+        frame.setClipToOutline(true);
+        TextView emoji = ui.text(Photos.emoji(name), radiusDp >= 14 ? 32 : 20, Ui.TEXT);
+        emoji.setGravity(Gravity.CENTER);
+        frame.addView(emoji, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        ImageView photo = new ImageView(context);
+        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setContentDescription(name);
+        frame.addView(photo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        if (look) into(photo, name);
+        return frame;
+    }
+
+    private File own(String key) {
+        return new File(folder, "own-" + key + ".jpg");
+    }
+
+    private File web(String key) {
+        return new File(folder, "web-" + key + ".img");
+    }
+
+    boolean hasOwn(String name) {
+        return own(Photos.key(name)).exists();
+    }
+
+    /** "Artist, licence" for a photo from the web, or empty. */
+    String credit(String name) {
+        String key = Photos.key(name);
+        if (own(key).exists() || !web(key).exists()) return "";
+        return prefs.getString("credit:" + key, "");
+    }
+
+    /** One line for every web photo on this phone, for the credits list. */
+    List<String> credits() {
+        List<String> out = new ArrayList<String>();
+        for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+            if (!e.getKey().startsWith("credit:")) continue;
+            String key = e.getKey().substring(7);
+            if (web(key).exists()) {
+                out.add(prefs.getString("name:" + key, key) + ": " + e.getValue() + "\n"
+                        + prefs.getString("page:" + key, ""));
+            }
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
+
+    private void into(ImageView view, final String name) {
+        final String key = Photos.key(name);
+        view.setTag(key);
+        if (key.isEmpty()) return;
+        Bitmap ready = memory.get(key);
+        if (ready != null) {
+            view.setImageBitmap(ready);
+            return;
+        }
+        List<ImageView> queue = waiting.get(key);
+        if (queue != null) {
+            queue.add(view);
+            return;
+        }
+        final boolean local = own(key).exists() || web(key).exists();
+        if (!local && (!fromWeb() || System.currentTimeMillis() < offlineUntil
+                || System.currentTimeMillis() - prefs.getLong("none:" + key, 0) < ASK_AGAIN)) {
+            return;
+        }
+        queue = new ArrayList<ImageView>();
+        queue.add(view);
+        waiting.put(key, queue);
+        worker.execute(new Runnable() {
+            public void run() {
+                Bitmap found = null;
+                try {
+                    if (!own(key).exists() && !web(key).exists() && System.currentTimeMillis() >= offlineUntil) {
+                        download(name, key);
+                    }
+                    File file = own(key).exists() ? own(key) : web(key);
+                    if (file.exists()) found = decode(file, 500);
+                } catch (IOException e) {
+                    offlineUntil = System.currentTimeMillis() + 60000;
+                } catch (Exception e) {
+                    // An answer we could not read; the emoji stays.
+                }
+                final Bitmap b = found;
+                main.post(new Runnable() {
+                    public void run() {
+                        List<ImageView> views = waiting.remove(key);
+                        if (b == null || views == null) return;
+                        memory.put(key, b);
+                        for (ImageView v : views) if (key.equals(v.getTag())) v.setImageBitmap(b);
+                    }
+                });
+            }
+        });
+    }
+
+    private void download(String name, String key) throws Exception {
+        // The article with that very name is the safest match; search only when there is none.
+        String title = Photos.title(name);
+        Photos.Found found = Photos.parse(text(Photos.titleUrl(title != null ? title : name)));
+        if (found == null) found = Photos.parse(text(Photos.searchUrl(name + " food")));
+        if (found == null) {
+            prefs.edit().putLong("none:" + key, System.currentTimeMillis()).apply();
+            return;
+        }
+        String credit = "";
+        if (!found.file.isEmpty()) credit = Photos.parseCredit(text(Photos.creditUrl(found.file)));
+        // A photo we cannot credit is not used.
+        if (credit.isEmpty()) {
+            prefs.edit().putLong("none:" + key, System.currentTimeMillis()).apply();
+            return;
+        }
+        File part = new File(folder, "web-" + key + ".part");
+        try (OutputStream out = new FileOutputStream(part)) {
+            out.write(fetch(found.url));
+        }
+        prefs.edit().putString("credit:" + key, credit).putString("name:" + key, name)
+                .putString("page:" + key, "https://commons.wikimedia.org/wiki/File:" + Uri.encode(found.file)).apply();
+        if (!part.renameTo(web(key))) part.delete();
+    }
+
+    private static String text(String url) throws IOException {
+        return new String(fetch(url), "UTF-8");
+    }
+
+    private static byte[] fetch(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("User-Agent", AGENT);
+            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                for (int n; (n = in.read(chunk)) > 0; ) {
+                    out.write(chunk, 0, n);
+                    if (out.size() > 4000000) throw new IOException("too large");
+                }
+                return out.toByteArray();
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /** At about {@code size} pixels on the short side, the right way up. */
+    private static Bitmap decode(File file, int size) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getPath(), o);
+        int sample = 1;
+        while (Math.min(o.outWidth, o.outHeight) / (sample * 2) >= size) sample *= 2;
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = sample;
+        return BitmapFactory.decodeFile(file.getPath(), o);
+    }
+
+    /** Keeps a small upright copy of a picture you chose. Call off the main thread. */
+    void keepOwn(Uri picture, String name) throws IOException {
+        String key = Photos.key(name);
+        File part = new File(folder, "own-" + key + ".part");
+        try {
+            try (InputStream in = context.getContentResolver().openInputStream(picture);
+                 OutputStream out = new FileOutputStream(part)) {
+                if (in == null) throw new IOException("Could not open that picture");
+                byte[] chunk = new byte[16384];
+                long total = 0;
+                for (int n; (n = in.read(chunk)) > 0; ) {
+                    out.write(chunk, 0, n);
+                    total += n;
+                    if (total > 30000000L) throw new IOException("That picture is too large");
+                }
+            }
+            Bitmap b = decode(part, 800);
+            if (b == null) throw new IOException("That file is not a picture");
+            int turn = 0;
+            try {
+                ExifInterface exif = new ExifInterface(part.getPath());
+                int how = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+                turn = how == 6 ? 90 : how == 3 ? 180 : how == 8 ? 270 : 0;
+            } catch (IOException e) {
+                // No rotation information.
+            }
+            if (turn != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(turn);
+                b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+            }
+            try (OutputStream out = new FileOutputStream(own(key))) {
+                b.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            }
+        } finally {
+            part.delete();
+        }
+    }
+
+    void forgetOwn(String name) {
+        own(Photos.key(name)).delete();
+        changed(name);
+    }
+
+    /** Drop the copy in memory so the next draw reads the new file. */
+    void changed(String name) {
+        memory.remove(Photos.key(name));
+    }
+}

@@ -312,6 +312,21 @@ public final class Shopping {
     // ---- into the pantry ----
 
     /**
+     * One tap of "+" or "−" on something at home. It is a ledger entry like a purchase, so taps on
+     * two phones both count. {@code delta} is in the item's own unit; stock never goes below zero.
+     */
+    public static void adjust(Store store, Item item, double delta) throws JSONException {
+        if (item.staple) return;
+        String unit = item.ingredient.unit;
+        double change = Units.toBase(delta, unit), left = Units.toBase(item.ingredient.qty, unit);
+        if (change < -left) change = -left;
+        if (change == 0) return;
+        JSONObject use = new JSONObject().put("item", item.id).put("stamp", item.stamp).put("qty", -change);
+        store.put("bought:" + Store.newId(), "bought",
+                new JSONObject().put("name", item.ingredient.name).put("uses", new JSONArray().put(use)), false);
+    }
+
+    /**
      * Adds bought items to stock. Like "Cooked it", an existing amount is not overwritten: a
      * "bought" entry is added to the ledger, so two phones adding shopping offline both count.
      * Returns one line per item saying what happened.

@@ -74,6 +74,28 @@ final class SyncScreen {
                     public void onClick(View v) { ScanFlow.keyDialog(app, null); }
                 }), Ui.match());
 
+        page.addView(ui.heading("Food photos"));
+        final boolean web = app.images.fromWeb();
+        page.addView(ui.text("Pictures come from Wikipedia (free-licence photos only) and are kept on this "
+                + "phone. To fetch one, the dish or grocery name is sent to Wikipedia. Your own photos stay on "
+                + "this phone and are not synced.", 13, Ui.MUTED));
+        page.addView(ui.button(web ? "Stop fetching photos" : "Fetch photos again", false, new View.OnClickListener() {
+            public void onClick(View v) {
+                app.images.setFromWeb(!web);
+                app.redraw();
+            }
+        }), Ui.match());
+        LinearLayout.LayoutParams cp = Ui.match();
+        cp.setMargins(0, ui.dp(8), 0, 0);
+        page.addView(ui.button("Photo credits", false, new View.OnClickListener() {
+            public void onClick(View v) {
+                StringBuilder all = new StringBuilder();
+                for (String line : app.images.credits()) all.append(line).append("\n\n");
+                app.message("Photo credits", all.length() == 0 ? "No photos from the web yet."
+                        : "From Wikimedia Commons.\n\n" + all.toString().trim());
+            }
+        }), cp);
+
         TextView version = ui.text("Version " + app.updater.versionName + (app.updater.enabled()
                 ? "  ·  Updates are offered automatically. Tap to check now." : "  ·  Hand build, no updates."),
                 13, Ui.MUTED);
