@@ -18,7 +18,7 @@ public final class Household {
 
     /** In servings of the recipe. */
     public static final double[] SIZES = {0.5, 0.75, 1, 1.25, 1.5, 2};
-    public static final String[] SIZE_NAMES = {"half", "small", "regular", "big", "large", "double"};
+    public static final String[] SIZE_NAMES = {"half", "small", "regular", "hearty", "large", "double"};
 
     /** {@link #eaters} when nobody eats this meal at home. */
     public static final String NOBODY = "none";
