@@ -57,6 +57,20 @@ $adb shell wm size 1080x2340
 $adb shell wm density 440
 open 45
 shot 0-offer
+# The opening animation, slowed down ten times so that it can be pictured.
+$adb shell settings put global animator_duration_scale 10
+splash() {
+    $adb shell am force-stop app.rasoi
+    $adb shell am start -n app.rasoi/.MainActivity
+    for t in a b c d e; do sleep 1; shot "$1-$t"; done
+    sleep 8
+    shot "$1-after"
+}
+splash opening
+$adb shell cmd uimode night yes; sleep 3
+splash opening-dark
+$adb shell cmd uimode night no; sleep 3
+$adb shell settings put global animator_duration_scale 1
 open 15
 shot 1-week
 tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true

@@ -10,7 +10,9 @@ rm -rf "$OUT" && mkdir -p "$OUT/classes"
 # A hand build leaves updateRepo empty, which turns the update check off.
 sed -e 's|<manifest |<manifest package="app.rasoi" |' -e "s|\${updateRepo}|${UPDATE_REPO:-}|" \
     -e '/dataExtractionRules/d' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
-aapt2 compile --dir app/src/main/res -o "$OUT/res.zip"
+# The old Android tools here do not know the Android 12 settings; the Gradle build does.
+cp -r app/src/main/res "$OUT/res" && rm -rf "$OUT"/res/values*-v31
+aapt2 compile --dir "$OUT/res" -o "$OUT/res.zip"
 aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 \
     --version-code 5 --version-name 0.5 --debug-mode --custom-package app.rasoi --java "$OUT/gen" \
     -o "$OUT/unaligned.apk" "$OUT/res.zip"

@@ -126,7 +126,7 @@ public class MainActivity extends Activity {
         build();
         showLastCrash();
         if (state == null && !Intent.ACTION_SEND.equals(getIntent().getAction())
-                && !Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction())) offerTour();
+                && !Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction())) welcome();
         // Coming back from the recent apps list must not read the same pictures again.
         if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             shared(getIntent());
@@ -642,6 +642,23 @@ public class MainActivity extends Activity {
     }
 
     /** Once, the first time this version is opened. */
+    /** Set once per run of the app, so coming back to it does not replay the opening. */
+    private static boolean opened;
+
+    /** The opening animation on a fresh start, and after it the first-time offer of the tour. */
+    private void welcome() {
+        if (opened) {
+            offerTour();
+            return;
+        }
+        opened = true;
+        Splash.play(this, new Runnable() {
+            public void run() {
+                if (!isFinishing() && !isDestroyed() && tour == null) offerTour();
+            }
+        });
+    }
+
     private void offerTour() {
         if (prefs.getBoolean("tourOffered", false)) return;
         prefs.edit().putBoolean("tourOffered", true).apply();
