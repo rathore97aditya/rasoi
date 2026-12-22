@@ -239,6 +239,38 @@ final class Images {
         }
     }
 
+    interface Loaded {
+        /** The picture, or null if it could not be fetched. Called on the main thread. */
+        void done(Bitmap picture);
+    }
+
+    /** A picture from a web address, kept only in memory. Its own thread, so it never waits in a queue. */
+    void load(final String url, final Loaded loaded) {
+        Bitmap ready = memory.get(url);
+        if (ready != null) {
+            loaded.done(ready);
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                Bitmap found = null;
+                try {
+                    byte[] data = fetch(url);
+                    found = BitmapFactory.decodeByteArray(data, 0, data.length);
+                } catch (IOException e) {
+                    // Offline, or the video is gone. The caller says so.
+                }
+                final Bitmap b = found;
+                main.post(new Runnable() {
+                    public void run() {
+                        if (b != null) memory.put(url, b);
+                        loaded.done(b);
+                    }
+                });
+            }
+        }).start();
+    }
+
     /** At about {@code size} pixels on the short side, the right way up. */
     private static Bitmap decode(File file, int size) {
         BitmapFactory.Options o = new BitmapFactory.Options();

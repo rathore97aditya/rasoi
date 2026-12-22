@@ -28,6 +28,14 @@ public final class Videos {
         return start.find() ? out + "&t=" + start.group(1) : out;
     }
 
+    /** The preview picture YouTube keeps for a saved link, or "" if it is not one. */
+    public static String thumbnail(String link) {
+        String clean = link(link);
+        if (clean.isEmpty()) return "";
+        int at = clean.indexOf("v=") + 2;
+        return "https://i.ytimg.com/vi/" + clean.substring(at, at + 11) + "/hqdefault.jpg";
+    }
+
     /** YouTube's own search, for a recipe that has no saved video yet. */
     public static String search(String dish) {
         try {

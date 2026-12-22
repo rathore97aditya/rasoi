@@ -495,6 +495,9 @@ public class CoreTest {
             check(Videos.link(in).isEmpty(), in);
         }
         check(Videos.link(null).isEmpty(), "no text");
+        check(Videos.thumbnail(clean + "&t=90").equals("https://i.ytimg.com/vi/abcDEF_-123/hqdefault.jpg"),
+                "thumbnail");
+        check(Videos.thumbnail("https://example.com/a").isEmpty(), "no thumbnail");
         check(Videos.search("Aloo gobi").endsWith("search_query=Aloo+gobi+recipe"), "search");
 
         Store s = new Store();

@@ -333,7 +333,7 @@ final class WeekScreen {
                     public void onClick(DialogInterface d, int which) {
                         String choice = labels[which];
                         if (choice.startsWith("View")) new RecipeScreen(app).view(recipe.id);
-                        else if (choice.equals("Watch video")) new RecipeScreen(app).open(recipe.video);
+                        else if (choice.equals("Watch video")) new RecipeScreen(app).preview(recipe.name, recipe.video);
                         else if (choice.equals("Search YouTube")) {
                             new RecipeScreen(app).open(Videos.search(recipe.name));
                         }

@@ -4,13 +4,17 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -95,7 +99,10 @@ final class RecipeScreen {
         sheet.body.addView(about);
         LinearLayout video = ui.row();
         action(video, r.video.isEmpty() ? "▶ Search YouTube" : "▶ Watch video", new View.OnClickListener() {
-            public void onClick(View v) { open(r.video.isEmpty() ? Videos.search(r.name) : r.video); }
+            public void onClick(View v) {
+                if (r.video.isEmpty()) open(Videos.search(r.name));
+                else preview(r.name, r.video);
+            }
         });
         action(video, r.video.isEmpty() ? "Add a link" : "Change link", new View.OnClickListener() {
             public void onClick(View v) { askLink(sheet, r); }
@@ -151,6 +158,60 @@ final class RecipeScreen {
         }), Ui.match());
         sheet.footer.addView(actions, Ui.match());
         sheet.show();
+    }
+
+    /** The video's picture first, so you can see it is the right one before leaving the app. */
+    void preview(String dish, final String link) {
+        String thumbnail = Videos.thumbnail(link);
+        if (thumbnail.isEmpty()) return;
+
+        FrameLayout frame = new FrameLayout(app);
+        frame.setBackground(ui.fill(Ui.TEXT, 14));
+        frame.setClipToOutline(true);
+        final ImageView picture = new ImageView(app);
+        picture.setScaleType(ImageView.ScaleType.CENTER_CROP); // trims the black bars YouTube adds
+        picture.setContentDescription("Video preview");
+        frame.addView(picture, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        TextView play = ui.text("▶", 24, Ui.CARD);
+        play.setGravity(Gravity.CENTER);
+        play.setBackground(ui.fill(Ui.PRIMARY, 30));
+        play.setContentDescription("Open in YouTube");
+        frame.addView(play, new FrameLayout.LayoutParams(ui.dp(60), ui.dp(60), Gravity.CENTER));
+
+        final TextView status = ui.text("Loading the preview…", 13, Ui.MUTED);
+        status.setPadding(0, ui.dp(8), 0, 0);
+        LinearLayout body = ui.column();
+        body.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
+        // 16 by 9 for the width a dialog gets on this screen.
+        int width = Math.min(app.getResources().getConfiguration().screenWidthDp - 80, 440);
+        body.addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                ui.dp(width * 9 / 16)));
+        body.addView(status);
+
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle(dish).setView(body)
+                .setPositiveButton("Open in YouTube", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { open(link); }
+                })
+                .setNegativeButton("Close", null)
+                .create();
+        play.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                dialog.dismiss();
+                open(link);
+            }
+        });
+        dialog.show();
+        app.images.load(thumbnail, new Images.Loaded() {
+            public void done(Bitmap b) {
+                if (b == null) {
+                    status.setText("The preview could not load. You can still open the video.");
+                } else {
+                    picture.setImageBitmap(b);
+                    status.setVisibility(View.GONE);
+                }
+            }
+        });
     }
 
     /** In the YouTube app if there is one, else the browser. */
