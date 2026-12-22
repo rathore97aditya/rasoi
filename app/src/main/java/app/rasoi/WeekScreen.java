@@ -740,6 +740,7 @@ final class WeekScreen {
     /** How much each of you takes of this dish; remembered for the next time it is planned. */
     private void portionSheet(final PlanEntry entry, final Recipe recipe, List<Household.Person> people) {
         final Sheet sheet = new Sheet(app, recipe.name);
+        final boolean[] changed = {false};
         TextView note = ui.text("Regular is one serving of the recipe. Your choice is kept for this dish.",
                 13, Ui.MUTED);
         note.setPadding(ui.dp(6), 0, 0, 0);
@@ -748,12 +749,12 @@ final class WeekScreen {
             sheet.body.addView(ui.heading(app.who(p).equals("You") ? "You (" + p.name + ")" : p.name));
             final LinearLayout sizes = ui.column();
             sheet.body.addView(sizes, Ui.match());
-            drawSizes(sizes, p, recipe);
+            drawSizes(sizes, p, recipe, changed);
         }
         sheet.footer.addView(ui.button("Done", true, new View.OnClickListener() {
             public void onClick(View v) {
-                // Portions apply once any number typed for guests is put back.
-                if (entry.servings != 2) {
+                // A new portion replaces a number of servings chosen for guests.
+                if (changed[0] && entry.servings != 2) {
                     entry.servings = 2;
                     save(entry);
                 }
@@ -766,7 +767,8 @@ final class WeekScreen {
         sheet.show();
     }
 
-    private void drawSizes(final LinearLayout box, final Household.Person p, final Recipe recipe) {
+    private void drawSizes(final LinearLayout box, final Household.Person p, final Recipe recipe,
+                           final boolean[] changed) {
         box.removeAllViews();
         double now = Household.portion(app.store, p.id, recipe.id);
         List<View> cells = new ArrayList<View>();
@@ -781,7 +783,8 @@ final class WeekScreen {
                     } catch (org.json.JSONException e) {
                         throw new IllegalStateException(e);
                     }
-                    drawSizes(box, p, recipe);
+                    changed[0] = true;
+                    drawSizes(box, p, recipe, changed);
                 }
             });
             chip.setContentDescription(p.name + " " + label);
