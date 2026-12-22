@@ -62,15 +62,15 @@ $adb shell settings put global animator_duration_scale 10
 splash() {
     $adb shell am force-stop app.rasoi
     $adb shell am start -n app.rasoi/.MainActivity
-    for t in a b c d e; do sleep 1; shot "$1-$t"; done
-    sleep 18
+    for t in a b c d e f; do sleep 3; shot "$1-$t"; done
+    sleep 10
     shot "$1-after"
 }
 splash opening
 # A tap part of the way through goes straight to the app.
 $adb shell am force-stop app.rasoi
 $adb shell am start -n app.rasoi/.MainActivity
-sleep 6
+sleep 9
 shot opening-before-tap
 $adb shell input tap 540 1200
 sleep 2

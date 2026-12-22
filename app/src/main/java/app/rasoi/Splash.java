@@ -9,21 +9,24 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathMeasure;
 import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.LinearInterpolator;
 
 /**
- * The opening: a bowl settles, steam rises, the tagline appears, and it fades into the app.
+ * The opening: a bowl settles, steam rises, the name and tagline appear, and it fades into the app.
  * About two seconds. The app loads underneath meanwhile, and a tap skips it.
  */
 final class Splash extends View {
+    private static final String NAME = "Rasoi";
     private static final String TAGLINE = "What\u2019s cooking today?";
     private static final int LENGTH = 2100, FADE = 1850;
 
     private final float dp;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint steam = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint name = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint words = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path(), part = new Path();
     private final RectF box = new RectF();
@@ -48,11 +51,16 @@ final class Splash extends View {
         steam.setStyle(Paint.Style.STROKE);
         steam.setStrokeCap(Paint.Cap.ROUND);
         steam.setStrokeWidth(5 * dp);
-        words.setColor(Ui.TEXT);
+        float sp = getResources().getDisplayMetrics().scaledDensity;
+        name.setColor(Ui.TEXT);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextAlign(Paint.Align.CENTER);
+        name.setTextSize(36 * sp);
+        words.setColor(Ui.MUTED);
         words.setTypeface(Ui.MEDIUM);
         words.setTextAlign(Paint.Align.CENTER);
-        words.setTextSize(20 * getResources().getDisplayMetrics().scaledDensity);
-        setContentDescription("Rasoi. " + TAGLINE);
+        words.setTextSize(17 * sp);
+        setContentDescription(NAME + ". " + TAGLINE);
         setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { finish(); }
         });
@@ -149,8 +157,13 @@ final class Splash extends View {
             canvas.drawPath(part, steam);
         }
 
-        float said = ease(part(550, 950));
+        float named = ease(part(450, 850));
+        name.setAlpha((int) (255 * named));
+        float line = rim + 118 * dp;
+        canvas.drawText(NAME, cx, line + 10 * dp * (1 - named), name);
+        float said = ease(part(700, 1100));
         words.setAlpha((int) (255 * said));
-        canvas.drawText(TAGLINE, cx, rim + 112 * dp + 10 * dp * (1 - said), words);
+        // Under the name by its own height, so large system fonts do not make the two collide.
+        canvas.drawText(TAGLINE, cx, line + words.getTextSize() + 14 * dp + 10 * dp * (1 - said), words);
     }
 }
