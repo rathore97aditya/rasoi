@@ -1,3 +1,5 @@
+import java.util.ArrayList;
+import java.util.Arrays;
 import app.rasoi.core.*;
 import java.util.List;
 
@@ -315,6 +317,127 @@ public class CoreTest {
         server.stop(0);
     }
 
+    // ---- invoices read from a PDF's own text; every name, code and price here is made up ----
+
+    /** A phrase laid out like PDF text: each word 4.5 points a letter, 2.5 apart. */
+    static void at(List<Invoice.Word> words, int page, float x, float y, String phrase) {
+        for (String w : phrase.split(" ")) {
+            words.add(new Invoice.Word(page, x, x + 4.5f * w.length(), y, w));
+            x += 4.5f * w.length() + 2.5f;
+        }
+    }
+
+    static String listed(List<Invoice.Line> lines) {
+        StringBuilder s = new StringBuilder();
+        for (Invoice.Line l : lines) s.append(l.food ? "" : "-").append(IngredientParser.format(l.item)).append("; ");
+        return s.toString();
+    }
+
+    static void marketHeading(List<Invoice.Word> w, int page) {
+        at(w, page, 40, 100, "Sl.");
+        at(w, page, 309, 100, "Unit");
+        at(w, page, 54, 105, "Description");
+        at(w, page, 344, 105, "Qty");
+        at(w, page, 40, 110, "No");
+        at(w, page, 309, 110, "Price");
+        at(w, page, 481, 110, "Amount");
+    }
+
+    static void invoices() {
+        List<String> known = Arrays.asList("paneer", "milk", "cheese", "onion");
+
+        // Numbered rows with the number on the first line; one row carries on over the page break,
+        // numbering restarts with a second seller, and footers are not items.
+        List<Invoice.Word> w = new ArrayList<Invoice.Word>();
+        marketHeading(w, 1);
+        at(w, 1, 45, 124, "1");
+        at(w, 1, 54, 122, "Example Dairy Toned Milk Pouch, 500 mL");
+        at(w, 1, 54, 132, "| B000000001 ( B000000001 ) Rs.30.00");
+        at(w, 1, 348, 137, "3");
+        at(w, 1, 54, 150, "HSN:04012000");
+        at(w, 1, 45, 170, "2");
+        at(w, 1, 54, 168, "Sample Foods Potato Cheese Bites 200 gm");
+        at(w, 1, 100, 230, "*Sample Seller Services footer");
+        marketHeading(w, 2);
+        at(w, 2, 54, 122, "HSN:20049000");
+        at(w, 2, 348, 123, "2");
+        at(w, 2, 45, 140, "3");
+        at(w, 2, 54, 138, "Example Protein Bread (25g Protein) - 200 gm");
+        at(w, 2, 348, 142, "1");
+        at(w, 2, 54, 150, "HSN:19059090");
+        at(w, 2, 40, 170, "TOTAL:");
+        marketHeading(w, 3);
+        at(w, 3, 45, 124, "1");
+        at(w, 3, 54, 122, "Brand Skin Repair Cream 100g");
+        at(w, 3, 348, 127, "1");
+        at(w, 3, 54, 140, "HSN:33049910");
+        at(w, 3, 40, 160, "TOTAL:");
+        String got = listed(Invoice.merge(Invoice.read(w, known)));
+        check(got.equals("1.5 l milk; 400 g sample foods potato cheese bites; 200 g bread; "
+                + "-100 g brand skin repair cream; "), got);
+
+        // The number sits halfway down a wrapped row, and the tax code has its own column.
+        w = new ArrayList<Invoice.Word>();
+        at(w, 1, 36, 100, "SR");
+        at(w, 1, 64, 100, "Item &");
+        at(w, 1, 162, 106, "HSN");
+        at(w, 1, 196, 106, "Qty");
+        at(w, 1, 36, 112, "No");
+        at(w, 1, 54, 112, "Description");
+        at(w, 1, 112, 112, "MRP");
+        at(w, 1, 58, 134, "Sample Full");
+        at(w, 1, 58, 147, "Cream Milk |");
+        at(w, 1, 39, 153, "1");
+        at(w, 1, 154, 153, "04012000");
+        at(w, 1, 201, 153, "2");
+        at(w, 1, 60, 160, "Pouch (500");
+        at(w, 1, 71, 173, "ml)");
+        at(w, 1, 62, 190, "Banana");
+        at(w, 1, 39, 203, "2");
+        at(w, 1, 60, 203, "Robusta 3");
+        at(w, 1, 154, 203, "08039010");
+        at(w, 1, 201, 203, "1");
+        at(w, 1, 72, 216, "pcs");
+        at(w, 1, 36, 240, "Item Total");
+        got = listed(Invoice.merge(Invoice.read(w, known)));
+        check(got.equals("1 l milk; 3 banana; "), got);
+
+        // A code column between the number and the name, then a page of fees.
+        w = new ArrayList<Invoice.Word>();
+        at(w, 1, 32, 100, "Sr. no");
+        at(w, 1, 64, 100, "UPC");
+        at(w, 1, 78, 100, "Item Description");
+        at(w, 1, 160, 100, "MRP");
+        at(w, 1, 205, 100, "Qty.");
+        at(w, 1, 32, 116, "1");
+        at(w, 1, 64, 116, "551");
+        at(w, 1, 78, 116, "Fresh");
+        at(w, 1, 160, 116, "60.00");
+        at(w, 1, 207, 116, "2");
+        at(w, 1, 64, 124, "220");
+        at(w, 1, 78, 124, "Paneer(Pack)");
+        at(w, 1, 78, 132, "(HSN-");
+        at(w, 1, 78, 140, "04069000)");
+        at(w, 1, 32, 160, "Total");
+        at(w, 2, 14, 100, "Sr. no");
+        at(w, 2, 50, 100, "HSN Code");
+        at(w, 2, 110, 100, "Item Description");
+        at(w, 2, 200, 100, "MRP");
+        at(w, 2, 268, 100, "Qty.");
+        at(w, 2, 14, 114, "1");
+        at(w, 2, 50, 114, "996813");
+        at(w, 2, 110, 114, "Delivery charge");
+        at(w, 2, 270, 114, "1");
+        at(w, 2, 14, 130, "Total");
+        got = listed(Invoice.merge(Invoice.read(w, known)));
+        check(got.equals("2 packet paneer; -1 delivery charge; "), got);
+
+        // No item table, so the caller turns to the picture reader.
+        w = new ArrayList<Invoice.Word>();
+        at(w, 1, 40, 100, "Thank you for shopping");
+        check(Invoice.read(w, known).isEmpty(), "no table");
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -409,6 +532,7 @@ public class CoreTest {
         suggestions();
         shopping();
         gemini();
+        invoices();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

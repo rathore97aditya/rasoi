@@ -50,9 +50,14 @@ Think of a rules engine that ranks candidates, then a preview before anything is
 suggestions come from more recipes: with 15, lunch and dinner repeat within a week.
 
 ## Adding what you bought (0.5)
-Ways in: type, speak, share or pick screenshots and PDF invoices, photograph a bill. PDF pages are
-drawn as pictures with Android's own renderer, so both readers take them. Each gives a
+Ways in: type, speak, share or pick screenshots and PDF invoices, photograph a bill. Each gives a
 list you check before `Shopping.addToPantry` changes anything.
+
+- **Invoice PDFs:** a shop's PDF holds its own text, so nothing is guessed from a picture.
+  `PdfText` (PdfBox) gives each word with its position, and `Invoice` follows the item table: the
+  Description and Qty headings give the columns, the serial numbers give the rows. The HSN tax code
+  says whether a row is food. A PDF without such a table (a scan) is drawn as pictures with
+  Android's own renderer and goes to a reader below.
 
 - **Ports and adapters:** `PhoneReader` (ML Kit) and `GeminiClient` are two adapters that both
   produce a list of `Ingredient`. Everything after that is shared.

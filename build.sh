@@ -13,11 +13,13 @@ sed -e 's|<manifest |<manifest package="app.rasoi" |' -e "s|\${updateRepo}|${UPD
 aapt2 compile --dir app/src/main/res -o "$OUT/res.zip"
 aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 \
     --version-code 5 --version-name 0.5 --debug-mode -o "$OUT/unaligned.apk" "$OUT/res.zip"
-# Google's ML Kit is only downloadable in the Gradle build, so a hand build uses a stand-in.
+# The two libraries are only downloaded by the Gradle build, so a hand build uses stand-ins.
 mkdir -p "$OUT/stub" && cp tools/PhoneReader.java.stub "$OUT/stub/PhoneReader.java"
+cp tools/PdfText.java.stub "$OUT/stub/PdfText.java"
 # Java 8 syntax only, and no lambdas: dalvik-exchange cannot turn them into Android code.
 javac -source 8 -target 8 -encoding UTF-8 -nowarn -bootclasspath "$JAR" -d "$OUT/classes" \
-    $(find app/src/main/java -name '*.java' ! -name PhoneReader.java) "$OUT/stub/PhoneReader.java"
+    $(find app/src/main/java -name '*.java' ! -name PhoneReader.java ! -name PdfText.java) \
+    "$OUT/stub/PhoneReader.java" "$OUT/stub/PdfText.java"
 if javap -c -p $(find "$OUT/classes" -name '*.class') | grep -q invokedynamic; then
     echo "A lambda or method reference slipped in; use an anonymous class." >&2; exit 1
 fi

@@ -1,0 +1,17 @@
+package app.rasoi;
+
+import android.content.Context;
+import app.rasoi.core.Invoice;
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** Stand-in for hand builds, which have no PDF library: every PDF falls back to the picture reader. */
+final class PdfText {
+    private PdfText() { }
+
+    static List<Invoice.Word> words(Context context, File pdf) throws IOException {
+        return new ArrayList<Invoice.Word>();
+    }
+}

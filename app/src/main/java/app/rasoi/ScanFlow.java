@@ -28,9 +28,12 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.TextView;
 import app.rasoi.core.GeminiClient;
+import app.rasoi.core.GroceryPlanner;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
+import app.rasoi.core.Invoice;
 import app.rasoi.core.Names;
 import app.rasoi.core.Shopping;
 import java.io.ByteArrayOutputStream;
@@ -166,6 +169,59 @@ final class ScanFlow {
         // Only pictures another app handed over properly, never a path into our own files.
         for (Uri u : all) if (u != null && "content".equals(u.getScheme()) && uris.size() < MAX_PICTURES) uris.add(u);
         if (uris.isEmpty()) return;
+        boolean onlyPdfs = true;
+        for (Uri u : uris) onlyPdfs &= "application/pdf".equals(app.getContentResolver().getType(u));
+        if (onlyPdfs) readInvoices(uris);
+        else askReader(uris);
+    }
+
+    /**
+     * Shop invoices carry their own text, which is exact and never leaves the phone. Only when a
+     * PDF has no item table we can follow (a scan, say) is there a reader to choose.
+     */
+    private void readInvoices(final List<Uri> uris) {
+        final AlertDialog wait = busy("Reading the invoice...");
+        final int mine = reading;
+        final List<String> known = Shopping.known(app.store);
+        new Thread(new Runnable() {
+            public void run() {
+                final List<Invoice.Line> found = new ArrayList<Invoice.Line>();
+                boolean all = true;
+                for (Uri u : uris) {
+                    List<Invoice.Line> mineOnly = invoice(u, known);
+                    all &= !mineOnly.isEmpty();
+                    found.addAll(mineOnly);
+                }
+                final boolean readable = all;
+                handler.post(new Runnable() {
+                    public void run() {
+                        if (readable) {
+                            finish(wait, mine, Invoice.merge(found), null, false);
+                        } else if (!app.isDestroyed()) {
+                            wait.dismiss();
+                            if (mine == reading) askReader(uris);
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** The items of one PDF invoice read from its text, or nothing if it has no table we know. */
+    private List<Invoice.Line> invoice(Uri uri, List<String> known) {
+        File copy = null;
+        try {
+            copy = copy(uri);
+            return Invoice.read(PdfText.words(app, copy), known);
+        } catch (Exception | LinkageError e) {
+            // Locked, damaged or unusual. The picture reader gets its turn and reports the problem.
+            return new ArrayList<Invoice.Line>();
+        } finally {
+            if (copy != null) copy.delete();
+        }
+    }
+
+    private void askReader(final List<Uri> uris) {
         boolean pdf = false;
         for (Uri u : uris) pdf |= "application/pdf".equals(app.getContentResolver().getType(u));
         String count = uris.size() == 1 ? (pdf ? "1 PDF" : "1 picture") : uris.size() + " files";
@@ -206,10 +262,11 @@ final class ScanFlow {
     private void onPhone(final List<Uri> uris) {
         final AlertDialog wait = busy("Reading on this phone...");
         final int mine = reading;
+        final List<String> known = Shopping.known(app.store);
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    final Pages pages = load(uris);
+                    final Pages pages = load(uris, known);
                     handler.post(new Runnable() {
                         public void run() { recognise(pages, wait, mine); }
                     });
@@ -223,6 +280,10 @@ final class ScanFlow {
     }
 
     private void recognise(final Pages pages, final AlertDialog wait, final int mine) {
+        if (pages.pictures.isEmpty()) {
+            finish(wait, mine, Invoice.merge(pages.invoiceLines), null, pages.cut);
+            return;
+        }
         PhoneReader.read(pages.pictures, new PhoneReader.Done() {
             public void read(List<List<String>> rowsPerPicture) {
                 List<String> known = Shopping.known(app.store);
@@ -238,15 +299,23 @@ final class ScanFlow {
                     if (!documents.containsKey(document)) documents.put(document, new ArrayList<String>());
                     documents.get(document).addAll(rowsPerPicture.get(i));
                 }
-                List<List<Ingredient>> invoices = new ArrayList<List<Ingredient>>();
-                for (List<String> rows : documents.values()) invoices.add(Shopping.fromText(rows, known));
-                finish(wait, mine, Shopping.combine(screenshots, invoices), null, pages.cut);
+                List<List<Ingredient>> scans = new ArrayList<List<Ingredient>>();
+                for (List<String> rows : documents.values()) scans.add(Shopping.fromText(rows, known));
+                List<Invoice.Line> all = new ArrayList<Invoice.Line>(pages.invoiceLines);
+                all.addAll(food(Shopping.combine(screenshots, scans)));
+                finish(wait, mine, Invoice.merge(all), null, pages.cut);
             }
 
             public void failed(String why) {
                 finish(wait, mine, null, why, false);
             }
         });
+    }
+
+    private static List<Invoice.Line> food(List<Ingredient> items) {
+        List<Invoice.Line> out = new ArrayList<Invoice.Line>();
+        for (Ingredient i : items) out.add(new Invoice.Line(i, true));
+        return out;
     }
 
     private void withGemini(final List<Uri> uris) {
@@ -267,7 +336,7 @@ final class ScanFlow {
                 boolean cut = false;
                 try {
                     List<String> jpegs = new ArrayList<String>();
-                    Pages pages = load(uris);
+                    Pages pages = load(uris, null);
                     cut = pages.cut;
                     for (Bitmap picture : pages.pictures) {
                         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -282,13 +351,15 @@ final class ScanFlow {
                 final String failed = error;
                 final boolean some = cut;
                 handler.post(new Runnable() {
-                    public void run() { finish(wait, mine, items, failed, some); }
+                    public void run() {
+                        finish(wait, mine, items == null ? null : food(items), failed, some);
+                    }
                 });
             }
         }).start();
     }
 
-    private void finish(AlertDialog wait, int mine, List<Ingredient> found, String error, boolean cut) {
+    private void finish(AlertDialog wait, int mine, List<Invoice.Line> found, String error, boolean cut) {
         if (app.isDestroyed()) return;
         wait.dismiss();
         removePhoto();
@@ -298,7 +369,11 @@ final class ScanFlow {
         } else if (found == null || found.isEmpty()) {
             app.message("No groceries found", "Try the other reader, or type them in on the Pantry tab.");
         } else {
-            review(found, (cut ? "Only the first " + MAX_PICTURES + " pages were read. " : "")
+            boolean unticked = false;
+            for (Invoice.Line l : found) unticked |= !l.food;
+            show(found, (cut ? "Only the first " + MAX_PICTURES + " pages were read. " : "")
+                    + found.size() + (found.size() == 1 ? " item. " : " items. ")
+                    + (unticked ? "Fees and things that are not food start unticked. " : "")
                     + "Untick or correct anything that is wrong.");
         }
     }
@@ -308,10 +383,13 @@ final class ScanFlow {
         final List<Bitmap> pictures = new ArrayList<Bitmap>();
         /** Which PDF each picture is a page of, or -1 for a picture. */
         final List<Integer> document = new ArrayList<Integer>();
+        /** Items already read from a PDF's own text, which needs no picture. */
+        final List<Invoice.Line> invoiceLines = new ArrayList<Invoice.Line>();
         boolean cut;
     }
 
-    private Pages load(List<Uri> uris) throws Exception {
+    /** With {@code known} names, a PDF's own text is read if it can be; without, every page is drawn. */
+    private Pages load(List<Uri> uris, List<String> known) throws Exception {
         Pages out = new Pages();
         for (int n = 0; n < uris.size(); n++) {
             if (out.pictures.size() >= MAX_PICTURES) {
@@ -319,7 +397,10 @@ final class ScanFlow {
                 break;
             }
             if (isPdf(uris.get(n))) {
-                render(uris.get(n), n, out);
+                List<Invoice.Line> lines = known == null ? new ArrayList<Invoice.Line>()
+                        : invoice(uris.get(n), known);
+                if (lines.isEmpty()) render(uris.get(n), n, out);
+                else out.invoiceLines.addAll(lines);
             } else {
                 out.pictures.add(picture(uris.get(n)));
                 out.document.add(-1);
@@ -335,9 +416,10 @@ final class ScanFlow {
         }
     }
 
-    /** Draws PDF pages with Android's own renderer; the copy it needs is deleted straight after. */
-    private void render(Uri uri, int document, Pages out) throws Exception {
+    /** A private copy of a shared PDF, which both readers need. The caller deletes it. */
+    private File copy(Uri uri) throws IOException {
         File copy = File.createTempFile("bill", ".pdf", app.getCacheDir());
+        boolean done = false;
         try {
             try (InputStream in = app.getContentResolver().openInputStream(uri);
                  OutputStream to = new FileOutputStream(copy)) {
@@ -349,6 +431,17 @@ final class ScanFlow {
                     if (total > 20000000L) throw new IOException("That PDF is too large");
                 }
             }
+            done = true;
+            return copy;
+        } finally {
+            if (!done) copy.delete();
+        }
+    }
+
+    /** Draws PDF pages with Android's own renderer; the copy it needs is deleted straight after. */
+    private void render(Uri uri, int document, Pages out) throws Exception {
+        File copy = copy(uri);
+        try {
             ParcelFileDescriptor file = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY);
             PdfRenderer pdf;
             try {
@@ -420,6 +513,10 @@ final class ScanFlow {
 
     /** Nothing reaches the pantry before you have seen it here. */
     void review(List<Ingredient> items, String note) {
+        show(food(items), note);
+    }
+
+    private void show(List<Invoice.Line> items, String note) {
         if (items.isEmpty()) {
             app.message("Nothing to add", note);
             return;
@@ -430,16 +527,24 @@ final class ScanFlow {
         list.addView(ui.text(note, 13, Ui.MUTED));
         final List<CheckBox> ticks = new ArrayList<CheckBox>();
         final List<EditText> lines = new ArrayList<EditText>();
+        List<String> have = new ArrayList<String>();
+        for (String name : Shopping.known(app.store)) have.add(GroceryPlanner.normalise(name));
         for (int i = 0; i <= items.size(); i++) {
             LinearLayout row = ui.row();
             CheckBox tick = new CheckBox(app);
-            tick.setChecked(true);
-            EditText line = i < items.size() ? ui.input("", IngredientParser.format(items.get(i)))
+            tick.setChecked(i == items.size() || items.get(i).food);
+            EditText line = i < items.size() ? ui.input("", IngredientParser.format(items.get(i).item))
                     : ui.input("Add one more", "");
             line.setSingleLine();
             row.addView(tick);
             row.addView(line, Ui.weight());
             list.addView(row, Ui.match());
+            if (i < items.size() && items.get(i).food
+                    && !have.contains(GroceryPlanner.normalise(items.get(i).item.name))) {
+                TextView mark = ui.text("New in your pantry", 11, Ui.MUTED);
+                mark.setPadding(ui.dp(40), 0, 0, ui.dp(4));
+                list.addView(mark);
+            }
             ticks.add(tick);
             lines.add(line);
         }

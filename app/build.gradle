@@ -45,6 +45,8 @@ android {
 }
 
 dependencies {
-    // Reads text in pictures on the phone (bill scanning). The only library in the app.
+    // Both for bill scanning, both work on the phone: ML Kit reads text in pictures,
+    // PdfBox reads the text a PDF invoice already holds. There are no other libraries.
     implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }

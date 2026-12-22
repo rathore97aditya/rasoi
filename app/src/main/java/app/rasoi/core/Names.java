@@ -42,9 +42,10 @@ public final class Names {
             "idli dosa batter", "idli and dosa batter"}, {"honey"}, {"rajma", "kidney beans"},
             {"chickpeas", "chana", "chole", "kabuli chana", "chick peas"}, {"chana dal"},
             {"toor dal", "arhar dal", "tur dal", "toor", "arhar"}, {"moong dal", "mung dal"}, {"urad dal"},
-            {"masoor dal"}, {"soya chunks"}, {"curry leaves", "kadi patta", "curry patta"},
+            {"masoor dal"}, {"curry leaves", "kadi patta", "curry patta"},
             {"peanuts", "moongfali", "groundnut"}, {"rajma masala"}, {"chole masala", "chana masala"},
-            {"sambar powder", "sambar masala"}, {"garam masala"}};
+            {"sambar powder", "sambar masala"}, {"garam masala"}, {"eggs", "egg", "anda"},
+            {"soya chunks", "soy chunks"}};
 
     /** A tomato is stock; tomato ketchup is not. */
     private static final Pattern PROCESSED = Pattern.compile(
@@ -57,7 +58,7 @@ public final class Names {
     }
 
     /** Every way of writing something -> the name to store. Names you already use win. */
-    private static Map<String, String> aliases(Collection<String> known) {
+    static Map<String, String> aliases(Collection<String> known) {
         Map<String, String> out = new LinkedHashMap<String, String>();
         for (String[] row : COMMON) for (String alias : row) out.put(alias, row[0]);
         for (String k : known) {
@@ -87,9 +88,14 @@ public final class Names {
             }
         }
         if (best == null) return null;
+        return processed(text, best) ? null : name;
+    }
+
+    /** Whether the line is something made from the grocery, not the grocery itself. */
+    static boolean processed(String text, String matched) {
         java.util.regex.Matcher m = PROCESSED.matcher(text);
-        while (m.find()) if (!best.contains(m.group())) return null;
-        return name;
+        while (m.find()) if (!matched.contains(m.group())) return true;
+        return false;
     }
 
     /** For something a person typed or said: the usual name if we know it, else their own words. */
