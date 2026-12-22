@@ -71,61 +71,6 @@ $adb shell cmd uimode night yes; sleep 3
 splash opening-dark
 $adb shell cmd uimode night no; sleep 3
 $adb shell settings put global animator_duration_scale 1
-open 15
-shot 1-week
-tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true
-tap "add to" && shot 7-add-picker && $adb shell input keyevent BACK && sleep 2 || true
-# Who eats a meal, and each one's portion of a dish.
-tap "who eats" && shot 17-who-eats && tap "Ravi Light" && shot 17b-light && tapText "Done" && shot 17c-week-light || true
-tapText "Dal tadka" && shot 18-dish-menu || true
-$adb shell input keyevent BACK; sleep 2
-$adb shell input swipe 540 1600 540 900 500; sleep 3
-tapText "Roti" && tapText "Portions" && shot 19-portions-roti && tap "Asha more" && shot 20-roti-changed \
-    && tapText "Done" && shot 21-week-after || true
-tapText "Paneer bhurji" && tapText "Portions" && shot 22-portions-katori && tapText "Done" || true
-$adb shell input swipe 540 600 540 2000 300; sleep 3
-tapText "Poha" && tapText "Portions" && shot 23-portions-rough && tapText "Done" || true
-$adb shell input swipe 540 600 540 2000 300; sleep 3
-# Recipes: the list, one dish opened, and its menu.
-tap "Recipes" && shot 8-recipes || true
-tap "open " && shot 8b-recipe-sheet && tap "more options" && shot 8c-recipe-menu || true
-$adb shell input keyevent BACK; sleep 2
-tap "close" || true
-# Grocery: tick the first two things to buy, look At home, unfold what was ticked, send one back.
-tap "Grocery" && shot 9-grocery || true
-tap "mark " && tap "mark " && shot 10-ticked && tap "show at home" && shot 11-at-home || true
-tap "ticked off" && shot 12-ticked-list && tap "untick " && shot 13-after-undo || true
-# The add sheet, and a typed list with amounts.
-tap "Add items" && shot 14-add-sheet && tapText "Search, or type" \
-    && $adb shell input text '2%skg%sbesan,1%skg%srajma' && sleep 4 && shot 14b-typed-list \
-    && tapText "Add 2 kg" && shot 14c-review && tapText "ADD" && shot 14d-added && tapText "OK" || true
-tap "show to buy" || true
-tap "Sync" && shot 15-sync-new || true
-tap "Week" || true
-$adb shell input swipe 540 1800 540 500 600; sleep 4
-shot 2-week-scrolled
-$adb shell input swipe 540 1900 540 200 300; sleep 1
-$adb shell input swipe 540 1900 540 200 300; sleep 4
-shot 3-week-bottom
-$adb shell cmd uimode night yes; sleep 3
-open
-shot 4-week-dark
-$adb shell cmd uimode night no; sleep 3
-$adb shell wm size 1856x2160
-$adb shell wm density 420
-open
-shot 5-week-unfolded
-
-printf '%s' "<?xml version='1.0' encoding='utf-8'?><map><string name=\"me\">person:1</string><string name=\"url\">https://example.invalid/exec</string><string name=\"key\">made-up-key</string></map>" > /tmp/prefs.xml
-$adb push /tmp/prefs.xml /data/local/tmp/prefs.xml
-$adb shell am force-stop app.rasoi
-$adb shell run-as app.rasoi mkdir -p shared_prefs
-$adb shell run-as app.rasoi cp /data/local/tmp/prefs.xml shared_prefs/rasoi.xml
-$adb shell wm size 1080x2340
-$adb shell wm density 440
-open
-tap "Sync" && shot 16-sync-set-up || true
-
 # The whole tour, a picture of every step, pressing what each hands-on step asks for. Your saved
 # data must come out of it unchanged.
 $adb shell wm size 1080x2340
