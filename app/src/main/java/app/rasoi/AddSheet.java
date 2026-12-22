@@ -52,11 +52,8 @@ final class AddSheet {
         }
         sheet = new Sheet(app, pantry ? "Add to At home" : "Add to To buy");
 
-        final EditText search = ui.input("Search, or type something new", "");
-        search.setSingleLine();
+        final EditText search = ui.search(pantry ? "Search, or type 2 kg aloo, 1 kg atta" : "Search, or type 2 kg atta", "");
         search.setInputType(InputType.TYPE_CLASS_TEXT);
-        search.setBackground(ui.fill(Ui.CARD, 12));
-        search.setPadding(ui.dp(14), ui.dp(10), ui.dp(14), ui.dp(10));
         LinearLayout.LayoutParams sp = Ui.match();
         sp.setMargins(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(6));
         sheet.body.addView(search, sp);
@@ -78,6 +75,10 @@ final class AddSheet {
                 });
             }
             sheet.body.addView(ways, Ui.match());
+            TextView share = ui.text("Or share a Blinkit, Zepto or Amazon invoice straight to Rasoi.",
+                    12, Ui.MUTED);
+            share.setPadding(ui.dp(6), ui.dp(4), 0, 0);
+            sheet.body.addView(share);
         }
 
         results = ui.column();
@@ -108,6 +109,11 @@ final class AddSheet {
         String wanted = search.trim().toLowerCase(Locale.US);
         int columns = app.columns(124);
         boolean exact = false;
+        // Something with an amount or a comma is a list to add as it is, not a search.
+        if (wanted.matches(".*[0-9,].*")) {
+            typed(wanted);
+            return;
+        }
         if (!wanted.isEmpty()) {
             List<View> cells = new ArrayList<View>();
             for (String name : names) {
@@ -132,6 +138,25 @@ final class AddSheet {
             results.addView(heading);
             results.addView(ui.grid(cells, columns), Ui.match());
         }
+    }
+
+    private void typed(String words) {
+        final List<Ingredient> items = Shopping.parseList(words, Shopping.known(app.store));
+        if (items.isEmpty()) return;
+        StringBuilder label = new StringBuilder("Add ");
+        for (Ingredient i : items) {
+            label.append(label.length() == 4 ? "" : ", ").append(IngredientParser.format(i));
+        }
+        LinearLayout.LayoutParams p = Ui.match();
+        p.setMargins(ui.dp(4), ui.dp(8), ui.dp(4), 0);
+        results.addView(ui.button(label.toString(), true, new View.OnClickListener() {
+            public void onClick(View v) {
+                sheet.dialog.dismiss();
+                List<Ingredient> all = picks();
+                all.addAll(items);
+                take(all);
+            }
+        }), p);
     }
 
     private View card(String name) {
@@ -197,15 +222,26 @@ final class AddSheet {
         confirm.setAlpha(n > 0 ? 1f : 0.45f);
     }
 
-    private void commit() {
+    /** What was picked with "ADD +". */
+    private List<Ingredient> picks() {
         List<Ingredient> items = new ArrayList<Ingredient>();
         for (Map.Entry<String, Integer> e : chosen.entrySet()) {
             Ingredient pack = Packs.pack(e.getKey());
             items.add(new Ingredient(e.getKey(), pack.qty * e.getValue(), pack.unit));
         }
+        return items;
+    }
+
+    private void commit() {
         sheet.dialog.dismiss();
+        take(picks());
+    }
+
+    private void take(List<Ingredient> items) {
         if (pantry) {
-            app.scan.add(items);
+            // A typed list is shown first, so a misread line can be put right.
+            if (items.size() > 1) app.scan.review(items, "Untick or correct anything that is wrong.");
+            else app.scan.add(items);
             return;
         }
         try {

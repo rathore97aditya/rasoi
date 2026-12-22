@@ -47,12 +47,18 @@ open 15
 shot 1-week
 tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true
 tap "add to" && shot 7-add-picker && $adb shell input keyevent BACK && sleep 2 || true
+# Recipes: the list, one dish opened, and its menu.
 tap "Recipes" && shot 8-recipes || true
+tap "open " && shot 8b-recipe-sheet && tap "more options" && shot 8c-recipe-menu || true
+$adb shell input keyevent BACK; sleep 2
+tap "close" || true
+# Grocery: tick the first two things to buy, look At home, unfold what was ticked, send one back.
 tap "Grocery" && shot 9-grocery || true
-# Tick the first two things to buy, look At home, then send one back.
 tap "mark " && tap "mark " && shot 10-ticked && tap "show at home" && shot 11-at-home || true
-tap "untick " && shot 12-after-untick || true
+tap "ticked off" && shot 12-ticked-list && tap "untick " && shot 13-after-undo || true
+tap "Add items" && shot 14-add-sheet && tap "close" || true
 tap "show to buy" || true
+tap "Sync" && shot 15-sync-new || true
 tap "Week" || true
 $adb shell input swipe 540 1800 540 500 600; sleep 4
 shot 2-week-scrolled
@@ -67,6 +73,16 @@ $adb shell wm size 1856x2160
 $adb shell wm density 420
 open
 shot 5-week-unfolded
+
+printf '%s' "<?xml version='1.0' encoding='utf-8'?><map><string name=\"url\">https://example.invalid/exec</string><string name=\"key\">made-up-key</string></map>" > /tmp/prefs.xml
+$adb push /tmp/prefs.xml /data/local/tmp/prefs.xml
+$adb shell am force-stop app.rasoi
+$adb shell run-as app.rasoi mkdir -p shared_prefs
+$adb shell run-as app.rasoi cp /data/local/tmp/prefs.xml shared_prefs/rasoi.xml
+$adb shell wm size 1080x2340
+$adb shell wm density 440
+open
+tap "Sync" && shot 16-sync-set-up || true
 
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt

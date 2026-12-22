@@ -52,11 +52,15 @@ public class MainActivity extends Activity {
     String day = "";
     /** Light or dark, as the screen was last drawn. */
     private int night;
-    /** Half-typed text survives a redraw. */
     /** Which half of the Grocery tab is open. */
     boolean atHome;
-    String groceryDraft = "";
-    String pantryDraft = "";
+    /** Whether the ticked-off list under At home is unfolded. */
+    boolean showTicked;
+    /** What the Recipes tab is filtered to: typed words, and "B", "L", "D" or "" for all. */
+    String recipeSearch = "";
+    String recipeMeal = "";
+    /** The sync link and key are tucked away once saved, until asked for. */
+    boolean editSync;
 
     private int tab;
     private ScrollView scroll;

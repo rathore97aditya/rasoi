@@ -309,9 +309,6 @@ final class WeekScreen {
             public void onClick(View v) { copyLastWeek(); }
         }), b);
         page.addView(plans, spaced(18));
-        TextView note = ui.text("Both fill only the empty meals of this week.", 12, Ui.MUTED);
-        note.setGravity(Gravity.CENTER);
-        page.addView(note, spaced(6));
     }
 
     private TextView chip(String label, View.OnClickListener click) {

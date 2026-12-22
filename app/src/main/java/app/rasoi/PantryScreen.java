@@ -2,18 +2,15 @@ package app.rasoi;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
-import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import app.rasoi.core.Basket;
 import app.rasoi.core.Dates;
+import app.rasoi.core.GroceryPlanner;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Item;
@@ -24,7 +21,7 @@ import app.rasoi.core.Units;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The "At home" half of the Grocery tab. */
+/** The "At home" half of the Grocery tab: what is in the kitchen, by shop section. */
 final class PantryScreen {
     private final MainActivity app;
     private final Ui ui;
@@ -36,113 +33,118 @@ final class PantryScreen {
 
     void draw(LinearLayout page) {
         justTicked(page);
-        page.addView(ui.heading("Add what you bought"));
-        LinearLayout row = ui.row();
-        final EditText input = ui.input("e.g. 2 kg aloo, 1 kg tamatar", app.pantryDraft);
-        input.setSingleLine();
-        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        Ui.watch(input, new Ui.Text() {
-            public void changed(String s) { app.pantryDraft = s; }
-        });
-        final Runnable add = new Runnable() {
-            public void run() {
-                List<Ingredient> items = Shopping.parseList(app.pantryDraft, Shopping.known(app.store));
-                if (items.isEmpty()) return;
-                app.pantryDraft = "";
-                app.hideKeyboard();
-                if (items.size() == 1) app.scan.add(items);
-                else app.scan.review(items, "Untick or correct anything that is wrong.");
-            }
-        };
-        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            public boolean onEditorAction(TextView v, int action, KeyEvent event) {
-                add.run();
-                return true;
-            }
-        });
-        row.addView(input, Ui.weight());
-        row.addView(ui.button("Add", true, new View.OnClickListener() {
-            public void onClick(View v) { add.run(); }
-        }));
-        page.addView(row, Ui.match());
+        List<Item> have = new ArrayList<Item>(), gone = new ArrayList<Item>();
+        final List<Item> always = new ArrayList<Item>();
+        for (Item item : app.store.pantry()) {
+            if (item.staple) always.add(item);
+            else (item.usedUp() ? gone : have).add(item);
+        }
 
-        LinearLayout ways = ui.row();
-        way(ways, "🎤 Speak", new View.OnClickListener() {
-            public void onClick(View v) { app.scan.speak(); }
-        });
-        way(ways, "📄 Invoice", new View.OnClickListener() {
-            public void onClick(View v) { app.scan.pick(); }
-        });
-        if (ScanFlow.canTakePhoto()) {
-            way(ways, "📷 Bill", new View.OnClickListener() {
-                public void onClick(View v) { app.scan.takePhoto(); }
+        if (have.isEmpty() && gone.isEmpty()) {
+            TextView none = ui.text("Nothing counted yet. Tick something on To buy, or add it with the button "
+                    + "below: type it, say it or share a bill.", 15, Ui.MUTED);
+            none.setGravity(Gravity.CENTER);
+            none.setPadding(ui.dp(16), ui.dp(40), ui.dp(16), ui.dp(16));
+            page.addView(none, Ui.match());
+        }
+        for (String category : GroceryPlanner.CATEGORIES) {
+            group(page, category, category, have);
+        }
+        group(page, "Run out", null, gone);
+
+        if (!always.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            for (Item item : always) names.append(names.length() == 0 ? "" : ", ").append(item.ingredient.name);
+            View row = ui.option("Always in stock  ·  " + always.size(), "", new View.OnClickListener() {
+                public void onClick(View v) { pickAlways(always); }
             });
+            ((LinearLayout) ((LinearLayout) row).getChildAt(0)).addView(oneLine(names.toString()));
+            page.addView(row);
         }
-        page.addView(ways, Ui.match());
-        page.addView(ui.text("Invoice takes a PDF or an order screenshot. You can also share either one "
-                + "from Blinkit, Zepto or Amazon straight to Rasoi.", 13, Ui.MUTED));
-
-        List<View> cells = new ArrayList<View>();
-        List<View> gone = new ArrayList<View>();
-        for (Item item : app.store.pantry()) (item.usedUp() ? gone : cells).add(card(item));
-        page.addView(ui.heading("In the kitchen"));
-        page.addView(ui.text("Tap a picture to correct or remove it.", 13, Ui.MUTED));
-        if (!cells.isEmpty()) page.addView(ui.grid(cells, app.columns(128)), Ui.match());
-        if (!gone.isEmpty()) {
-            page.addView(ui.heading("Run out"));
-            page.addView(ui.grid(gone, app.columns(128)), Ui.match());
-        }
-        LinearLayout.LayoutParams p = Ui.match();
-        p.setMargins(0, ui.dp(10), 0, 0);
-        page.addView(ui.button("Add something always in stock", false, new View.OnClickListener() {
-            public void onClick(View v) { alwaysInStock(); }
-        }), p);
     }
 
-    /** What was ticked on "To buy" lately. Unticking sends it back. */
+    private TextView oneLine(String s) {
+        TextView t = ui.text(s, 12, Ui.MUTED);
+        t.setMaxLines(1);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    private void group(LinearLayout page, String label, String category, List<Item> items) {
+        List<View> cells = new ArrayList<View>();
+        for (Item item : items) {
+            if (category != null && !GroceryPlanner.category(item.ingredient.name).equals(category)) continue;
+            cells.add(card(item));
+        }
+        if (cells.isEmpty()) return;
+        TextView name = ui.medium(label, 13, Ui.PRIMARY);
+        name.setPadding(ui.dp(4), ui.dp(10), 0, ui.dp(2));
+        page.addView(name);
+        page.addView(ui.grid(cells, app.columns(112)), Ui.match());
+    }
+
+    /** What was ticked on "To buy" lately, folded into one line until asked for. */
     private void justTicked(LinearLayout page) {
         List<Basket.Got> ticked = Basket.ticked(app.store, Dates.weekStart(Dates.today()));
         if (ticked.isEmpty()) return;
-        page.addView(ui.heading("Just ticked"));
-        LinearLayout card = ui.card();
-        card.addView(ui.text("Untick to send it back to To buy.", 12, Ui.MUTED));
-        for (final Basket.Got g : ticked) {
-            final CheckBox box = new CheckBox(app);
-            box.setText(g.name + (g.amount.isEmpty() ? "" : "  ·  " + g.amount));
-            box.setTextSize(15);
-            box.setTextColor(Ui.TEXT);
-            box.setMinHeight(ui.dp(44));
-            box.setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4));
-            box.setChecked(true);
-            box.setContentDescription("untick " + box.getText());
-            box.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    try {
-                        Basket.untick(app.store, g);
-                    } catch (org.json.JSONException e) {
-                        throw new IllegalStateException(e);
+        LinearLayout card = ui.column();
+        card.setBackground(ui.fill(Ui.CARD, 18));
+        card.setPadding(ui.dp(16), 0, ui.dp(8), 0);
+        LinearLayout head = ui.row();
+        head.setMinimumHeight(ui.dp(52));
+        head.addView(ui.medium("Ticked off lately  ·  " + ticked.size(), 14, Ui.TEXT), Ui.weight());
+        head.addView(ui.icon(app.showTicked ? R.drawable.ic_collapse : R.drawable.ic_expand, Ui.MUTED),
+                new LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)));
+        head.setContentDescription("ticked off lately");
+        head.setFocusable(true);
+        head.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                app.showTicked = !app.showTicked;
+                app.redraw();
+            }
+        });
+        card.addView(head, Ui.match());
+        if (app.showTicked) {
+            for (final Basket.Got g : ticked) {
+                LinearLayout row = ui.row();
+                row.addView(ui.text(g.name + (g.amount.isEmpty() ? "" : "  ·  " + g.amount), 14, Ui.TEXT),
+                        Ui.weight());
+                TextView undo = ui.medium("Undo", 13, Ui.PRIMARY);
+                undo.setGravity(Gravity.CENTER);
+                undo.setMinHeight(ui.dp(44));
+                undo.setMinWidth(ui.dp(64));
+                undo.setContentDescription("untick " + g.name);
+                undo.setFocusable(true);
+                undo.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        try {
+                            Basket.untick(app.store, g);
+                        } catch (org.json.JSONException e) {
+                            throw new IllegalStateException(e);
+                        }
+                        app.changed();
+                        app.toast(g.name + " is back on To buy");
                     }
-                    app.changed();
-                    app.toast(g.name + " is back on To buy");
-                }
-            });
-            card.addView(box, Ui.match());
+                });
+                row.addView(undo);
+                card.addView(row, Ui.match());
+            }
         }
-        page.addView(card);
+        LinearLayout.LayoutParams p = Ui.match();
+        p.setMargins(0, 0, 0, ui.dp(4));
+        page.addView(card, p);
     }
 
-    /** A picture card: tap it to correct the amount; "−" and "+" move it by one pack. */
+    /** A small picture card: tap it to correct the amount; "−" and "+" move it by one pack. */
     private View card(final Item item) {
         final Ingredient i = item.ingredient;
         LinearLayout card = ui.column();
-        card.setBackground(ui.fill(Ui.CARD, 14));
-        card.setElevation(ui.dp(1));
+        card.setBackground(ui.fill(Ui.CARD, 16));
         card.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
-        View picture = app.images.tile(i.name, 14);
-        card.addView(picture, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(84)));
+        View picture = app.images.tile(i.name, 12);
+        card.addView(picture, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(68)));
         TextView name = ui.text(i.name, 13, item.usedUp() ? Ui.MUTED : Ui.TEXT);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-        name.setLines(2);
+        name.setSingleLine();
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4));
         card.addView(name);
@@ -154,12 +156,7 @@ final class PantryScreen {
         card.setOnClickListener(open);
 
         final double step = Packs.step(i.name, i.unit);
-        if (item.staple) {
-            TextView always = ui.text("always in stock", 12, Ui.MUTED);
-            always.setGravity(Gravity.CENTER);
-            always.setMinHeight(ui.dp(34));
-            card.addView(always, Ui.match());
-        } else if (item.usedUp()) {
+        if (item.usedUp()) {
             card.addView(ui.addPill(new View.OnClickListener() {
                 public void onClick(View v) { adjust(item, step); }
             }), Ui.match());
@@ -183,14 +180,21 @@ final class PantryScreen {
         app.changed();
     }
 
-    private void way(LinearLayout row, String label, View.OnClickListener click) {
-        LinearLayout.LayoutParams p = Ui.weight();
-        p.setMargins(ui.dp(3), ui.dp(6), ui.dp(3), ui.dp(6));
-        row.addView(ui.button(label, false, click), p);
+    private void pickAlways(final List<Item> always) {
+        String[] names = new String[always.size()];
+        for (int i = 0; i < names.length; i++) names[i] = always.get(i).ingredient.name;
+        new AlertDialog.Builder(app).setTitle("Always in stock")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { edit(always.get(which)); }
+                })
+                .setPositiveButton("Add", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { alwaysInStock(); }
+                })
+                .setNegativeButton("Close", null).show();
     }
 
     /** Salt, oil, spices: never counted, never on the grocery list. */
-    private void alwaysInStock() {
+    void alwaysInStock() {
         final EditText input = ui.input("e.g. garam masala", "");
         input.setSingleLine();
         new AlertDialog.Builder(app).setTitle("Always in stock").setView(input)

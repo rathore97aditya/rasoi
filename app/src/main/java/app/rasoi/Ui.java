@@ -1,6 +1,8 @@
 package app.rasoi;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -139,6 +141,94 @@ final class Ui {
         b.setOnClickListener(click);
         b.setFocusable(true);
         return b;
+    }
+
+    interface Picked {
+        void pick(int index);
+    }
+
+    /** The top of a tab: a large title, a quiet line under it, and a few round buttons. */
+    LinearLayout header(String title, TextView under, View... buttons) {
+        LinearLayout row = row();
+        row.setMinimumHeight(dp(56));
+        LinearLayout words = column();
+        words.addView(medium(title, 26, TEXT));
+        if (under != null) words.addView(under);
+        row.addView(words, weight());
+        for (View b : buttons) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            p.setMargins(dp(6), 0, 0, 0);
+            row.addView(b, p);
+        }
+        return row;
+    }
+
+    /** "⋮": the things that are needed now and then, out of the way until asked for. */
+    View more(final String[] items, final Picked picked) {
+        ImageView v = iconButton(app.rasoi.R.drawable.ic_more, "more options", null);
+        v.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View anchor) {
+                new AlertDialog.Builder(context).setItems(items, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { picked.pick(which); }
+                }).show();
+            }
+        });
+        return v;
+    }
+
+    /** A card with a small coloured label, like a meal on the Week tab. */
+    LinearLayout section(String label) {
+        LinearLayout card = card();
+        card.setBackground(fill(CARD, 24));
+        TextView name = medium(label, 13, PRIMARY);
+        name.setPadding(0, dp(4), 0, dp(4));
+        card.addView(name);
+        return card;
+    }
+
+    /** A filter chip: filled when it is the one on. */
+    TextView chip(String label, boolean on, View.OnClickListener click) {
+        TextView t = medium(label, 13, on ? ON_PRIMARY : TEXT);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(36));
+        t.setPadding(dp(14), dp(6), dp(14), dp(6));
+        GradientDrawable back = fill(on ? PRIMARY : BACKGROUND, 18);
+        if (!on) back.setStroke(dp(1), OUTLINE);
+        t.setBackground(pressable(back, 18));
+        t.setSelected(on);
+        t.setFocusable(true);
+        t.setOnClickListener(click);
+        return t;
+    }
+
+    /** A rounded search box. */
+    EditText search(String hint, String value) {
+        EditText e = input(hint, value);
+        e.setSingleLine();
+        e.setBackground(fill(CARD, 24));
+        e.setPadding(dp(18), dp(12), dp(18), dp(12));
+        return e;
+    }
+
+    /** One line of a settings-like list: what it is, how it stands, and a tap to act. */
+    View option(String title, String detail, View.OnClickListener click) {
+        LinearLayout row = row();
+        row.setMinimumHeight(dp(64));
+        row.setPadding(dp(16), dp(8), dp(12), dp(8));
+        row.setBackground(pressable(fill(CARD, 18), 18));
+        LinearLayout words = column();
+        words.addView(medium(title, 15, TEXT));
+        if (!detail.isEmpty()) words.addView(text(detail, 12, MUTED));
+        row.addView(words, weight());
+        ImageView next = icon(app.rasoi.R.drawable.ic_next, MUTED);
+        row.addView(next, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        row.setFocusable(true);
+        row.setOnClickListener(click);
+        LinearLayout.LayoutParams p = match();
+        p.setMargins(0, dp(8), 0, 0);
+        row.setLayoutParams(p);
+        return row;
     }
 
     LinearLayout card() {
