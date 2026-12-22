@@ -11,6 +11,7 @@ import app.rasoi.core.Cooking;
 import app.rasoi.core.Dates;
 import app.rasoi.core.PlanEntry;
 import app.rasoi.core.Recipe;
+import app.rasoi.core.Suggester;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,6 +31,13 @@ final class WeekScreen {
     void draw(LinearLayout page) {
         app.weekSwitcher(page);
         List<PlanEntry> plan = app.store.plan(app.week, Dates.plusDays(app.week, 6));
+
+        TextView suggest = ui.button("Suggest meals for empty slots", true, new View.OnClickListener() {
+            public void onClick(View v) { suggestWeek(System.currentTimeMillis()); }
+        });
+        LinearLayout.LayoutParams sp = Ui.match();
+        sp.setMargins(0, ui.dp(8), 0, 0);
+        page.addView(suggest, sp);
 
         TextView copy = ui.button("Fill empty slots from last week", false, new View.OnClickListener() {
             public void onClick(View v) { copyLastWeek(); }
@@ -133,27 +141,92 @@ final class WeekScreen {
     }
 
     /** Recipes meant for this meal come first. */
-    private void pickDish(final String date, final String meal, String slot) {
+    private void pickDish(final String date, final String meal, final String slot) {
         final List<Recipe> choices = new ArrayList<Recipe>();
         List<Recipe> others = new ArrayList<Recipe>();
         for (Recipe r : app.store.recipes()) (r.meals.contains(meal) ? choices : others).add(r);
         final int suited = choices.size();
         choices.addAll(others);
-        final String[] labels = new String[choices.size() + 2];
-        labels[0] = "Eating out or ordering in";
-        labels[1] = "Something else (type it)";
+        final String[] labels = new String[choices.size() + 3];
+        labels[0] = "★ Suggest something";
+        labels[1] = "Eating out or ordering in";
+        labels[2] = "Something else (type it)";
         for (int i = 0; i < choices.size(); i++) {
-            labels[i + 2] = choices.get(i).name + (i >= suited ? "  (other meal)" : "");
+            labels[i + 3] = choices.get(i).name + (i >= suited ? "  (other meal)" : "");
         }
         new AlertDialog.Builder(app).setTitle(slot)
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
-                        if (which == 0) add(date, meal, "", "Eating out or ordering in");
-                        else if (which == 1) typeDish(date, meal);
-                        else add(date, meal, choices.get(which - 2).id, "");
+                        if (which == 0) suggestOne(date, meal, slot, System.currentTimeMillis());
+                        else if (which == 1) add(date, meal, "", "Eating out or ordering in");
+                        else if (which == 2) typeDish(date, meal);
+                        else add(date, meal, choices.get(which - 3).id, "");
                     }
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    private void suggestOne(final String date, final String meal, final String slot, final long seed) {
+        final List<Suggester.Pick> picks = Suggester.options(app.store, date, meal, Dates.today(), 3, seed);
+        if (picks.isEmpty()) {
+            app.toast("No vegetarian recipe is marked for this meal yet");
+            return;
+        }
+        String[] labels = new String[picks.size()];
+        for (int i = 0; i < labels.length; i++) labels[i] = picks.get(i).dishes() + "\n" + picks.get(i).why();
+        new AlertDialog.Builder(app).setTitle("Ideas for " + slot)
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { addPicks(picks.subList(which, which + 1)); }
+                })
+                .setNeutralButton("Shuffle", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { suggestOne(date, meal, slot, seed + 1); }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Shows the whole proposal first; untick anything you do not want. */
+    private void suggestWeek(final long seed) {
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        int firstMealToday = hour < 11 ? 0 : hour < 15 ? 1 : hour < 22 ? 2 : 3;
+        final List<Suggester.Pick> picks =
+                Suggester.week(app.store, app.week, Dates.today(), firstMealToday, seed);
+        if (picks.isEmpty()) {
+            app.toast("No empty slots left to fill in this week");
+            return;
+        }
+        String[] labels = new String[picks.size()];
+        final boolean[] ticked = new boolean[picks.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Suggester.Pick p = picks.get(i);
+            String meal = MEAL_NAMES["BLD".indexOf(p.meal)].toLowerCase(java.util.Locale.ENGLISH);
+            labels[i] = Dates.label(p.date, "EEE") + " " + meal + ": " + p.dishes() + "\n" + p.why();
+            ticked[i] = true;
+        }
+        new AlertDialog.Builder(app).setTitle("Suggested meals")
+                .setMultiChoiceItems(labels, ticked, new DialogInterface.OnMultiChoiceClickListener() {
+                    public void onClick(DialogInterface d, int which, boolean on) { ticked[which] = on; }
+                })
+                .setPositiveButton("Add to week", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        List<Suggester.Pick> chosen = new ArrayList<Suggester.Pick>();
+                        for (int i = 0; i < ticked.length; i++) if (ticked[i]) chosen.add(picks.get(i));
+                        addPicks(chosen);
+                    }
+                })
+                .setNeutralButton("Shuffle", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { suggestWeek(seed + 1); }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void addPicks(List<Suggester.Pick> picks) {
+        if (picks.isEmpty()) return;
+        try {
+            for (Suggester.Pick p : picks) Suggester.add(app.store, p);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
     }
 
     private void typeDish(final String date, final String meal) {

@@ -67,6 +67,7 @@ public final class Seed {
         r.meals = meals;
         r.ingredients = IngredientParser.parseAll(ingredients);
         r.method = method;
+        r.side = Recipe.looksLikeSide(name);
         store.seed("seed-" + id, "recipe", Store.encode(r));
     }
 }

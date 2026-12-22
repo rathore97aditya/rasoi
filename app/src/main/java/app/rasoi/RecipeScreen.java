@@ -93,6 +93,12 @@ final class RecipeScreen {
         }
         form.addView(row, Ui.match());
 
+        final CheckBox side = new CheckBox(app);
+        side.setText("Side dish, served with a main (like roti or rice)");
+        side.setTextSize(13);
+        side.setChecked(r.side);
+        form.addView(side, Ui.match());
+
         form.addView(ui.text("Serves", 13, Ui.MUTED));
         final EditText servings = ui.input("2", String.valueOf(r.servings));
         servings.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -129,6 +135,7 @@ final class RecipeScreen {
                 String meals = "";
                 for (int i = 0; i < 3; i++) if (boxes[i].isChecked()) meals += "BLD".charAt(i);
                 r.meals = meals.isEmpty() ? "BLD" : meals;
+                r.side = side.isChecked();
                 try {
                     r.servings = Math.max(1, Integer.parseInt(servings.getText().toString().trim()));
                 } catch (NumberFormatException e) {

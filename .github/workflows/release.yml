@@ -57,7 +57,7 @@ jobs:
       - name: Build
         run: |
           code=$((100 + GITHUB_RUN_NUMBER))
-          name="0.3.$GITHUB_RUN_NUMBER"
+          name="0.4.$GITHUB_RUN_NUMBER"
           echo "CODE=$code" >> "$GITHUB_ENV"
           echo "NAME=$name" >> "$GITHUB_ENV"
           gradle --no-daemon :app:assembleRelease \

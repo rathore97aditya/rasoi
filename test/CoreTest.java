@@ -125,6 +125,65 @@ public class CoreTest {
         check(Update.manifestUrl(repo).equals("https://github.com/someone/rasoi/releases/latest/download/version.json"), "manifest url");
     }
 
+    static void suggestions() throws Exception {
+        String week = "2026-12-21";
+        Store s = new Store();
+        Seed.apply(s);
+        check(s.recipe("seed-roti").side && s.recipe("seed-rice").side && !s.recipe("seed-dal").side
+                && !s.recipe("seed-curdrice").side && !s.recipe("seed-khichdi").side, "sides");
+        Recipe egg = new Recipe();
+        egg.name = "Masala omelette"; egg.meals = "BLD"; egg.ingredients = IngredientParser.parseAll("3 eggs");
+        s.saveRecipe(egg);
+        Recipe brinjal = new Recipe();
+        brinjal.name = "Eggplant bharta"; brinjal.meals = "LD"; brinjal.ingredients = IngredientParser.parseAll("2 eggplant");
+        s.saveRecipe(brinjal);
+
+        for (long seed = 0; seed < 40; seed++) {
+            List<Suggester.Pick> picks = Suggester.week(s, week, week, 0, seed);
+            check(picks.size() == 21, "all slots " + picks.size());
+            java.util.Map<String, Integer> times = new java.util.HashMap<String, Integer>();
+            java.util.Set<String> sameDay = new java.util.HashSet<String>();
+            for (Suggester.Pick p : picks) {
+                check(!p.main.name.contains("omelette"), "egg suggested");
+                check(!p.main.side, "a side as the main");
+                check(p.main.meals.contains(p.meal), "wrong meal " + p.main.name + " " + p.meal);
+                check(sameDay.add(p.date + p.main.id), "same dish twice in a day, seed " + seed);
+                boolean needsSide = !p.meal.equals("B") && p.main.id.matches("seed-(dal|rajma|chole|gobi|bhurji)");
+                check(!needsSide || p.side != null, "no side for " + p.main.name);
+                check(!p.main.id.matches("seed-(khichdi|curdrice|paratha|idli)") || p.side == null, "extra side");
+                Integer n = times.get(p.main.id);
+                times.put(p.main.id, n == null ? 1 : n + 1);
+            }
+            for (int n : times.values()) check(n <= 3, "too repetitive, seed " + seed + " " + times);
+        }
+        check(Suggester.week(s, week, "2026-12-23", 2, 1).size() == 13, "from Wednesday dinner");
+        check(Suggester.week(s, week, "2026-12-28", 0, 1).isEmpty(), "past week");
+
+        // planned slots are left alone, and accepted picks fill the week exactly once
+        plan(s, week, "L", "seed-rajma", 2);
+        List<Suggester.Pick> picks = Suggester.week(s, week, week, 0, 7);
+        check(picks.size() == 20, "taken slot skipped");
+        for (Suggester.Pick p : picks) Suggester.add(s, p);
+        check(Suggester.week(s, week, week, 0, 8).isEmpty(), "nothing left");
+
+        // what is at home comes first, and dishes from the last days wait
+        Store t = new Store();
+        Seed.apply(t);
+        t.savePantry("a", IngredientParser.parse("1 kg poha"));
+        for (String basic : new String[] {"onion", "potato", "peanuts", "green chilli", "curry leaves", "lemon"}) {
+            t.savePantry(basic, IngredientParser.parse(basic));
+        }
+        Suggester.Pick first = Suggester.options(t, week, "B", week, 3, 1).get(0);
+        check(first.main.id.equals("seed-poha") && first.why().equals("all at home"), "stock first " + first.dishes() + " " + first.why());
+        plan(t, "2026-12-20", "B", "seed-poha", 2);
+        check(!Suggester.options(t, week, "B", week, 3, 1).get(0).main.id.equals("seed-poha"), "not two days running");
+
+        // an older record without the side field is still understood
+        Store u = new Store();
+        u.load("{\"records\":[{\"id\":\"x\",\"type\":\"recipe\",\"updatedAt\":5,\"data\":{\"name\":\"Jeera rice\",\"meals\":\"LD\"}}]}");
+        check(u.recipe("x").side, "old record side");
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -216,6 +275,7 @@ public class CoreTest {
         check(GroceryPlanner.category("coconut milk").equals(GroceryPlanner.CATEGORIES[4]), "cat coconut milk");
         cooking();
         updates();
+        suggestions();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

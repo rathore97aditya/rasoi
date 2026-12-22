@@ -1,4 +1,4 @@
-# Rasoi 0.3: design note
+# Rasoi 0.4: design note
 
 ## What is in it
 - **Week:** breakfast, lunch, dinner for 7 days; several dishes per meal; eating out; fill from last week.
@@ -36,6 +36,19 @@ the amount you last typed minus those entries (`Store.pantry`).
 - The sheet's Pantry tab still shows the amounts as typed, so the script did not need to change.
   The cooked entries are in its `data` tab.
 
+## How meal suggestions work (0.4)
+`Suggester` is a scoring service over your own data. No AI, and nothing leaves the phone.
+
+1. Candidates: your recipes marked for that meal, never sides, never egg or meat.
+2. Score: how much is at home, plus how often you have it, minus how recently you had it, plus a
+   little seeded randomness so **Shuffle** works.
+3. Each pick is reserved: its ingredients come off a working copy of the pantry, so two meals do
+   not count the same paneer.
+4. A lunch or dinner with no grain of its own gets a side (rice with dal and beans, else roti).
+
+Think of a rules engine that ranks candidates, then a preview before anything is saved. Better
+suggestions come from more recipes: with 15, lunch and dinner repeat within a week.
+
 ## Sync options
 1. **Google Sheet + Apps Script (picked).** Free, no server, no Google Cloud project, and Claude can
    read the sheet with your Drive connection. Weak points: a shared phrase instead of sign-in, a few
@@ -49,7 +62,7 @@ sync, so edits typed into them are lost. Having Claude suggest a week back into 
 
 ## Good next steps
 1. Ticked groceries go into the pantry.
-2. Claude suggests next week's plan into an inbox in the app.
+2. Bill scanning to add what you bought.
 3. Calories or protein per meal, reminders to soak rajma and chickpeas, a home-screen widget.
 
 ## Updates

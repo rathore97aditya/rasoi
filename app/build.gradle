@@ -11,8 +11,8 @@ android {
         minSdk 26
         targetSdk 34
         // GitHub passes these in, so every published build is newer than the last.
-        versionCode((findProperty('versionCode') ?: '3') as int)
-        versionName(findProperty('versionName') ?: '0.3')
+        versionCode((findProperty('versionCode') ?: '4') as int)
+        versionName(findProperty('versionName') ?: '0.4')
         manifestPlaceholders = [updateRepo: findProperty('updateRepo') ?: '']
     }
 

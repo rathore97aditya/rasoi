@@ -11,4 +11,11 @@ public final class Recipe {
     public int servings = 2;
     public List<Ingredient> ingredients = new ArrayList<Ingredient>();
     public String method = "";
+    /** Served with a main (roti, rice), never suggested as a meal on its own. */
+    public boolean side;
+
+    /** For recipes saved before the side tick box existed. */
+    static boolean looksLikeSide(String name) {
+        return name.trim().matches("(?i)((plain|steamed|jeera) )?(roti|chapati|phulka|rice)( \\(.*\\))?");
+    }
 }
