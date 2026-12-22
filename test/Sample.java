@@ -35,6 +35,7 @@ public class Sample {
         Household.setAmount(store, "person:2", store.recipe("seed-dal"), 1.5);
         Household.setAmount(store, "person:2", store.recipe("seed-roti"), 2);
         Household.setEaters(store, today, "D", "person:1");
+        Household.setHunger(store, today, "D", "person:1", Household.HUNGRY);
         Files.write(Paths.get(args[0]), store.save().getBytes(StandardCharsets.UTF_8));
     }
 

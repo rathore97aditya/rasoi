@@ -24,6 +24,12 @@ public final class Household {
     public static final double[] ROUGH_AMOUNTS = {0.75, 1, 1.5};
     public static final String[] ROUGH_NAMES = {"less", "same", "more"};
 
+    /** How hungry someone is at one meal. Usual needs no tap. */
+    public static final int LIGHT = -1, USUAL = 0, HUNGRY = 1;
+
+    /** What a light or very hungry plate is, next to the usual one. */
+    public static final double LIGHT_TIMES = 0.75, HUNGRY_TIMES = 1.25;
+
     /** {@link #eaters} when nobody eats this meal at home. */
     public static final String NOBODY = "none";
 
@@ -144,6 +150,68 @@ public final class Household {
         store.put(mealId(date, meal), "meal", new JSONObject().put("eaters", eaters), false);
     }
 
+    public static int hunger(Store store, String date, String meal, String person) {
+        JSONObject o = store.data("hunger:" + date + ":" + meal + ":" + person);
+        return o == null ? USUAL : o.optInt("level", USUAL);
+    }
+
+    /** Scales the whole plate, so amounts changed by hand for this meal are dropped. */
+    public static void setHunger(Store store, String date, String meal, String person, int level)
+            throws JSONException {
+        if (level == hunger(store, date, meal, person)) return;
+        for (PlanEntry dish : store.plan(date, date)) {
+            if (dish.meal.equals(meal)) store.delete("exact:" + dish.id + ":" + person);
+        }
+        store.put("hunger:" + date + ":" + meal + ":" + person, "hunger",
+                new JSONObject().put("level", level), false);
+    }
+
+    private static JSONObject exact(Store store, PlanEntry dish, String person) {
+        return store.data("exact:" + dish.id + ":" + person);
+    }
+
+    /** One person's share of a planned dish, in servings of the recipe. */
+    public static double servings(Store store, PlanEntry dish, String person, Recipe recipe) {
+        JSONObject by = exact(store, dish, person);
+        if (by != null) return Math.max(0, by.optDouble("qty", 1));
+        double usual = amount(store, person, recipe);
+        int level = hunger(store, dish.date, dish.meal, person);
+        if (level == USUAL) return usual / perServing(recipe);
+        double times = level == LIGHT ? LIGHT_TIMES : HUNGRY_TIMES;
+        double scaled = usual * times;
+        int unit = unit(recipe);
+        if (unit != ROUGH) {
+            // Whole rotis and half katoris, rounded away from the usual so a half still counts.
+            double step = unit == COUNT ? 1 : 0.5;
+            scaled = level == LIGHT ? Math.ceil(scaled / step - 0.5 - 1e-9) * step
+                    : Math.floor(scaled / step + 0.5 + 1e-9) * step;
+        }
+        return scaled / perServing(recipe);
+    }
+
+    /**
+     * What to show for one person at this meal, in the dish's own unit. A rough dish shows the
+     * choice made, which hunger then scales.
+     */
+    public static double plate(Store store, PlanEntry dish, String person, Recipe recipe) {
+        if (unit(recipe) == ROUGH && exact(store, dish, person) == null) return amount(store, person, recipe);
+        return servings(store, dish, person, recipe) * perServing(recipe);
+    }
+
+    /**
+     * A change made by hand. On a usual day it becomes the usual for the dish; for someone light or
+     * very hungry it is for this meal only.
+     */
+    public static void setPlate(Store store, PlanEntry dish, String person, Recipe recipe, double amount)
+            throws JSONException {
+        if (hunger(store, dish.date, dish.meal, person) == USUAL && exact(store, dish, person) == null) {
+            setAmount(store, person, recipe, amount);
+        } else {
+            store.put("exact:" + dish.id + ":" + person, "exact",
+                    new JSONObject().put("qty", amount / perServing(recipe)), false);
+        }
+    }
+
     /** How much of the recipe this planned dish takes: 1 is the recipe as written. */
     public static double factor(Store store, PlanEntry dish, Recipe recipe) {
         List<Person> people = people(store);
@@ -156,7 +224,7 @@ public final class Household {
         double servings = 0;
         for (Person p : people) {
             if (eaters.isEmpty() || eaters.equals(p.id)) {
-                servings += amount(store, p.id, recipe) / perServing(recipe);
+                servings += servings(store, dish, p.id, recipe);
             }
         }
         return servings / recipe.servings;

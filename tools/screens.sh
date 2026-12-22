@@ -61,7 +61,7 @@ shot 1-week
 tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true
 tap "add to" && shot 7-add-picker && $adb shell input keyevent BACK && sleep 2 || true
 # Who eats a meal, and each one's portion of a dish.
-tap "who eats" && shot 17-who-eats && $adb shell input keyevent BACK && sleep 2 || true
+tap "who eats" && shot 17-who-eats && tap "Ravi Light" && shot 17b-light && tapText "Done" && shot 17c-week-light || true
 tapText "Dal tadka" && shot 18-dish-menu || true
 $adb shell input keyevent BACK; sleep 2
 $adb shell input swipe 540 1600 540 900 500; sleep 3

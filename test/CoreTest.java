@@ -808,6 +808,41 @@ public class CoreTest {
                 && Household.unitWord(1.5, dal).equals("katoris"), "words");
     }
 
+    static void hunger() throws Exception {
+        String week = "2026-12-21";
+        Store s = new Store();
+        Seed.apply(s);
+        Household.setNames(s, "A", "B");
+        String a = "person:1", b = "person:2";
+        Recipe roti = s.recipe("seed-roti"), dal = s.recipe("seed-dal"), poha = s.recipe("seed-poha");
+        PlanEntry r = meal(s, week, roti.id, 2), d = meal(s, week, dal.id, 2);
+        check(Household.hunger(s, week, "L", a) == Household.USUAL, "usual without a tap");
+        Household.setHunger(s, week, "L", a, Household.LIGHT);
+        check(Household.plate(s, r, a, roti) == 2 && Household.plate(s, d, a, dal) == 1.5, "light scales the plate");
+        check(Household.plate(s, r, b, roti) == 3, "only that person");
+        check(Math.abs(Household.factor(s, r, roti) - 5 / 6.0) < 1e-9, "shopping follows");
+        Household.setHunger(s, week, "L", a, Household.HUNGRY);
+        check(Household.plate(s, r, a, roti) == 4 && Household.plate(s, d, a, dal) == 2.5, "very hungry");
+        check(Household.servings(s, meal(s, week, poha.id, 2), a, poha) == 1.25, "rough dishes scale too");
+        Household.setPlate(s, r, a, roti, 6);
+        check(Household.plate(s, r, a, roti) == 6 && Household.amount(s, a, roti) == 3, "by hand: this meal only");
+        check(Household.plate(s, d, a, dal) == 2.5, "other dishes still scale");
+        Household.setHunger(s, week, "L", a, Household.USUAL);
+        check(Household.plate(s, r, a, roti) == 3, "a new level clears the exact amount");
+        Household.setPlate(s, r, a, roti, 4);
+        check(Household.amount(s, a, roti) == 4, "on a usual day a change becomes the usual");
+        for (double usual : new double[] {1, 2, 3, 4}) {
+            Household.setAmount(s, b, roti, usual);
+            Household.setHunger(s, week, "L", b, Household.LIGHT);
+            check(Household.plate(s, r, b, roti) <= usual, "light is never more");
+            Household.setHunger(s, week, "L", b, Household.HUNGRY);
+            check(Household.plate(s, r, b, roti) >= usual, "hungry is never less");
+        }
+        Store c = new Store();
+        c.merge(s.toArray());
+        check(Household.hunger(c, week, "L", b) == Household.HUNGRY, "synced hunger");
+    }
+
     static void household() throws Exception {
         String week = "2026-12-21";
         Store s = new Store();
@@ -850,6 +885,7 @@ public class CoreTest {
     public static void main(String[] args) throws Exception {
         household();
         units();
+        hunger();
         basket();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
