@@ -28,7 +28,9 @@ import app.rasoi.core.PlanEntry;
 import app.rasoi.core.Recipe;
 import app.rasoi.core.Store;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The guided tour: the real screens filled with a made-up kitchen, one control lit up at a time.
@@ -90,8 +92,9 @@ final class Tour {
                 "The arrows move between weeks. Tap the title to come back to this week.")
                 .press("t-next", "tap the right arrow.", "That is next week. The title brings you back.",
                         "t-weekhead"));
-        s.add(new Step(0, 0, false, NONE, "t-dish", "Today's meals",
-                "Each meal has its main course and its sides. Tap a dish to see the recipe, set portions or remove it."));
+        s.add(new Step(0, 0, false, NONE, "t-today", "Today's meals",
+                "The next meal is open and the others are folded to a line. Tap a dish to see the recipe, set portions or remove it.")
+                .press("t-drawer", "open another meal.", "Open. Tap its name to fold it again.", "t-today"));
         s.add(new Step(0, 0, false, NONE, "t-tick", "Cooked it",
                 "Tick a dish once it is cooked. Its ingredients come off At home.")
                 .press("t-tick", "tick this dish.", "Ticked. Tapping it again would undo that.", "t-tick"));
@@ -99,7 +102,7 @@ final class Tour {
                 .open("t-plus", "tap the +."));
         s.add(new Step(0, 0, false, PICK_DISH, "t-sides", "Picking a dish",
                 "Sides are one tap. Main courses are below, and you can ask for a suggestion or type anything.")
-                .press("t-sides", "add a side.", "Added to tonight's dinner.", "t-meal-D"));
+                .press("t-sides", "add a side.", "Added to breakfast.", "t-meal-B"));
         s.add(new Step(0, 0, false, NONE, "t-day", "Other days", "Other days stay on one line.")
                 .press("t-day", "open this day.", "The whole day, the same way as today.", "t-today"));
         s.add(new Step(0, 0, false, NONE, "t-plan", "Plan quickly",
@@ -186,7 +189,8 @@ final class Tour {
     /** The real data and where you were, to go back to. */
     final Store real;
     final int tab;
-    final String week, day;
+    final String week, day, focusDate;
+    final Set<String> openMeals;
     final boolean atHome;
 
     private Tour(MainActivity app, int section) {
@@ -198,6 +202,8 @@ final class Tour {
         week = app.week;
         day = app.day;
         atHome = app.atHome;
+        focusDate = app.focusDate;
+        openMeals = new HashSet<String>(app.openMeals);
     }
 
     /** Swaps in the sample kitchen. {@code section} below 0 is the whole tour. */
@@ -240,6 +246,9 @@ final class Tour {
         app.store = sample();
         app.week = Dates.plusDays(Dates.weekStart(Dates.today()), 7 * s.weeksAhead);
         app.day = "";
+        app.focusDate = Dates.today();
+        app.openMeals.clear();
+        app.openMeals.add(app.focusDate + "|B");
         app.atHome = s.atHome;
         app.showTicked = false;
         app.recipeSearch = "";
@@ -270,11 +279,11 @@ final class Tour {
 
     private void scene(int scene) {
         String today = Dates.today();
-        String slot = Dates.label(today, "EEE") + " dinner";
+        String slot = Dates.label(today, "EEE") + " breakfast";
         if (scene == PICK_DISH) {
-            new WeekScreen(app).pickDish(today, "D", slot);
+            new WeekScreen(app).pickDish(today, "B", slot);
         } else if (scene == WHO_EATS) {
-            new WeekScreen(app).pickEaters(today, "D", slot, Household.people(app.store));
+            new WeekScreen(app).pickEaters(today, "B", slot, Household.people(app.store));
         } else if (scene == PORTIONS) {
             Recipe roti = app.store.recipe("seed-roti");
             for (PlanEntry e : app.store.plan(today, today)) {

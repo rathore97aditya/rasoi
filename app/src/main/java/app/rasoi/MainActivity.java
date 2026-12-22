@@ -23,6 +23,7 @@ import android.widget.Toast;
 import app.rasoi.core.Dates;
 import app.rasoi.core.Demo;
 import app.rasoi.core.Household;
+import app.rasoi.core.NextMeal;
 import app.rasoi.core.Seed;
 import app.rasoi.core.Store;
 import app.rasoi.core.SyncClient;
@@ -35,6 +36,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.Calendar;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * The only Activity. It owns the data, the navigation and the sync; each tab is drawn
@@ -58,6 +62,11 @@ public class MainActivity extends Activity {
     boolean atHome;
     /** Whether the ticked-off list under At home is unfolded. */
     boolean showTicked;
+    /** The day of the next meal when the app was opened; that day shows its other meals folded. */
+    String focusDate = "";
+    /** The meals of that day which are unfolded, as "date|B". */
+    final Set<String> openMeals = new HashSet<String>();
+    private String focusMeal = "";
     /** What the Recipes tab is filtered to: typed words, and "B", "L", "D" or "" for all. */
     String recipeSearch = "";
     String recipeMeal = "";
@@ -120,6 +129,9 @@ public class MainActivity extends Activity {
         }
         file = new File(getFilesDir(), "rasoi.json");
         loadData();
+        refocus();
+        // Late on a Sunday the next meal is in the week after.
+        if (state == null) week = Dates.weekStart(focusDate);
         updater = new Updater(this);
         scan = new ScanFlow(this);
         if (state != null) scan.cameraUri = state.getString("camera", "");
@@ -190,9 +202,32 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (tour == null) reopen();
         sync(false);
         updater.resume();
         handler.postDelayed(periodic, EVERY);
+    }
+
+    /** Looks up the next meal and folds the rest of its day away. True if it moved on. */
+    private boolean refocus() {
+        NextMeal next = NextMeal.of(store, Dates.today(), Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
+        if (next.date.equals(focusDate) && next.meal.equals(focusMeal)) return false;
+        focusDate = next.date;
+        focusMeal = next.meal;
+        openMeals.clear();
+        openMeals.add(focusDate + "|" + focusMeal);
+        return true;
+    }
+
+    /** Coming back later, or after ticking a meal off, the app shows the meal that is next now. */
+    private void reopen() {
+        String before = focusDate;
+        if (!refocus()) return;
+        // Someone looking at another week stays there.
+        if (!week.equals(Dates.weekStart(before))) return;
+        week = Dates.weekStart(focusDate);
+        day = "";
+        if (tab == 0) redraw();
     }
 
     @Override
@@ -635,13 +670,15 @@ public class MainActivity extends Activity {
         images.offline = false;
         week = done.week;
         day = done.day;
+        focusDate = done.focusDate;
+        openMeals.clear();
+        openMeals.addAll(done.openMeals);
         atHome = done.atHome;
         showTicked = false;
         open(done.tab);
         sync(false);
     }
 
-    /** Once, the first time this version is opened. */
     /** Set once per run of the app, so coming back to it does not replay the opening. */
     private static boolean opened;
 
@@ -659,6 +696,7 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Once, the first time this version is opened. */
     private void offerTour() {
         if (prefs.getBoolean("tourOffered", false)) return;
         prefs.edit().putBoolean("tourOffered", true).apply();

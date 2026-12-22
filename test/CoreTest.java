@@ -808,6 +808,51 @@ public class CoreTest {
                 && Household.unitWord(1.5, dal).equals("katoris"), "words");
     }
 
+    static void nextMeal() throws Exception {
+        String today = "2026-12-22", tomorrow = "2026-12-23";
+        Store s = new Store();
+        Seed.apply(s);
+        check(next(s, today, 7).equals(today + " B"), "breakfast first");
+        check(next(s, today, 11).equals(today + " L"), "breakfast over at eleven");
+        check(next(s, today, 16).equals(today + " D"), "lunch over at four");
+        check(next(s, today, 22).equals(today + " D"), "dinner until eleven");
+        check(next(s, today, 23).equals(tomorrow + " B"), "then tomorrow");
+
+        PlanEntry poha = dish(s, today, "B", "seed-poha"), dal = dish(s, today, "L", "seed-dal"),
+                rice = dish(s, today, "L", "seed-rice"), curd = dish(s, today, "L", "seed-side-curd");
+        check(s.recipe("seed-side-curd").underSides() && !s.recipe("seed-rice").underSides(), "sample dishes");
+        Cooking.cook(s, poha);
+        check(next(s, today, 7).equals(today + " L"), "cooked breakfast is done");
+        Cooking.cook(s, dal);
+        check(next(s, today, 12).equals(today + " L"), "rice still to cook");
+        Cooking.cook(s, rice);
+        check(next(s, today, 12).equals(today + " D"), "a side left over does not hold the meal");
+        Cooking.undo(s, rice.id);
+        check(next(s, today, 12).equals(today + " L"), "undone, so it is next again");
+
+        PlanEntry typed = dish(s, today, "D", "");
+        typed.title = "Leftovers";
+        s.savePlan(typed);
+        check(next(s, today, 18).equals(today + " D"), "a typed dish ends with its hour");
+        PlanEntry salad = dish(s, tomorrow, "B", "seed-side-curd");
+        Cooking.cook(s, salad);
+        check(NextMeal.cooked(s, s.plan(tomorrow, tomorrow), "B"), "a meal of only sides");
+    }
+
+    private static String next(Store s, String today, int hour) {
+        NextMeal n = NextMeal.of(s, today, hour);
+        return n.date + " " + n.meal;
+    }
+
+    private static PlanEntry dish(Store s, String date, String meal, String recipe) throws Exception {
+        PlanEntry p = new PlanEntry();
+        p.date = date;
+        p.meal = meal;
+        p.recipeId = recipe;
+        s.savePlan(p);
+        return p;
+    }
+
     static void demo() throws Exception {
         for (String today : new String[] {"2026-12-21", "2026-12-23", "2026-12-27"}) {
             Store d = Demo.sample(today);
@@ -900,6 +945,7 @@ public class CoreTest {
         hunger();
         demo();
         basket();
+        nextMeal();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
         check(i.qty == 200 && i.unit.equals("g") && i.name.equals("paneer"), "200g");

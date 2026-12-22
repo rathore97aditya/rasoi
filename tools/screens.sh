@@ -134,6 +134,34 @@ $adb shell wm density 440
 open
 tap "Sync" && shot 16-sync-set-up || true
 
+# The Week view opens on the next meal. The phone's clock is moved to see each time of day.
+$adb root; $adb wait-for-device; sleep 5
+$adb shell settings put global auto_time 0
+day=$(date -u +%m%d); year=$(date -u +%Y)
+at() {
+    $adb shell am force-stop app.rasoi
+    $adb shell date "${day}$1${year}" > /dev/null
+    open 10
+    shot "week-$2"
+}
+at 0900 morning
+tap "mark Poha" || true
+# Away and back again: breakfast is ticked, so lunch is next.
+$adb shell input keyevent HOME; sleep 3
+$adb shell am start -W -n app.rasoi/.MainActivity; sleep 4
+shot week-back-after-tick
+at 1300 noon
+tap "show Breakfast" && shot week-noon-unfolded || true
+tap "fold away Tue breakfast" || tap "fold away $(date -u +%a) breakfast" || true
+shot week-noon-folded
+at 1800 evening
+at 2330 night
+at 1800 evening-again
+$adb shell cmd uimode night yes; sleep 3
+open 10
+shot week-evening-dark
+$adb shell cmd uimode night no; sleep 3
+
 # The whole tour, a picture of every step, pressing what each hands-on step asks for. Your saved
 # data must come out of it unchanged.
 $adb shell wm size 1080x2340
