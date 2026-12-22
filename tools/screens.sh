@@ -58,7 +58,7 @@ $adb shell pidof app.rasoi
 # Small copies go into this run's log, so they can be read wherever the log can.
 set +x
 for f in screens/*.png; do
-    convert "$f" -resize '720x720>' -quality 82 "${f%.png}.jpg"
+    java -Djava.awt.headless=true tools/Shrink.java "$f"
     echo "=== picture $(basename "${f%.png}.jpg")"
     base64 -w 2000 "${f%.png}.jpg" | sed 's/^/b64 /'
 done
