@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Gemini key is not copied into the phone's cloud backup. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="secrets.xml" />
+</full-backup-content>

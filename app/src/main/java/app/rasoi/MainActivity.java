@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
     private final Handler handler = new Handler();
     Updater updater;
+    ScanFlow scan;
+    static final int PANTRY = 3;
     private boolean syncing;
     private boolean syncAgain;
     private boolean unsynced;
@@ -86,8 +88,14 @@ public class MainActivity extends Activity {
         file = new File(getFilesDir(), "rasoi.json");
         loadData();
         updater = new Updater(this);
+        scan = new ScanFlow(this);
+        if (state != null) scan.cameraUri = state.getString("camera", "");
         build();
         showLastCrash();
+        // Coming back from the recent apps list must not read the same pictures again.
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            scan.onShared(getIntent());
+        }
     }
 
     @Override
@@ -95,6 +103,20 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
         out.putString("week", week);
+        out.putString("camera", scan.cameraUri);
+    }
+
+    /** Pictures shared while Rasoi is already open. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        scan.onShared(intent);
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        scan.onResult(code, result, data);
     }
 
     @Override
@@ -325,7 +347,7 @@ public class MainActivity extends Activity {
         fill();
     }
 
-    private void open(int index) {
+    void open(int index) {
         hideKeyboard();
         tab = index;
         build();

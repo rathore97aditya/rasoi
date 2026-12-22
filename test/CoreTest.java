@@ -186,6 +186,124 @@ public class CoreTest {
         check(u.recipe("x").side, "old record side");
     }
 
+    static String show(List<Ingredient> list) {
+        StringBuilder s = new StringBuilder();
+        for (Ingredient i : list) s.append(s.length() == 0 ? "" : "; ").append(IngredientParser.format(i));
+        return s.toString();
+    }
+
+    static void said(List<String> known, String line, String expected) {
+        String got = show(Shopping.parseList(line, known));
+        check(got.equals(expected), line + " -> " + got);
+    }
+
+    static void shopping() throws Exception {
+        Store s = new Store();
+        Seed.apply(s);
+        List<String> known = Shopping.known(s);
+        said(known, "2 kg aloo, 1 kg tamatar", "2 kg potato; 1 kg tomato");
+        said(known, "do kilo aloo aadha kilo pyaz", "2 kg potato; 0.5 kg onion");
+        said(known, "aloo 2 kg tamatar 1kg", "2 kg potato; 1 kg tomato");
+        said(known, "pav kilo adrak and dhaniya", "250 g ginger; 1 coriander");
+        said(known, "1 dozen kela aur 2 packet doodh", "12 banana; 2 packet milk");
+        said(known, "1 1/2 kg gobhi 500g paneer", "1.5 kg cauliflower; 500 g paneer");
+        said(known, "shimla mirch 250 gm", "250 g capsicum");
+        said(known, "2 gaddi palak; 3 lauki", "2 bunch spinach; 3 bottle gourd");
+        said(known, "  ", "");
+
+        check("onion".equals(Names.find("Fresh Onion (Pyaz)", known)), "bracket name");
+        check(Names.find("Kissan Tomato Ketchup", known) == null, "ketchup is not tomato");
+        check(Names.find("Lays Onion Flavour Chips", known) == null, "chips are not onion");
+        check("chole masala".equals(Names.find("MDH Chole Masala 100 g", known)), "longest match");
+        check("cabbage".equals(Names.find("Patta Gobi 1 pc", known)), "cabbage");
+        check(Names.find("Delivery fee", known) == null && Names.find("Total bill 450", known) == null, "not groceries");
+
+        // an order screen: name, then size and count underneath, price at the side
+        String order = show(Shopping.fromText(java.util.Arrays.asList(
+                "Your order", "Onion (Pyaz)", "1 kg x 2  ₹78", "Amul Taaza Toned Milk", "500 ml x 3  ₹84",
+                "Kissan Tomato Ketchup", "950 g x 1", "Banana Robusta", "6 pcs  ₹45", "Delivery fee ₹25",
+                "Fresh Paneer 200 g  x1", "Handling charge"), known));
+        check(order.equals("2 kg onion; 1500 ml milk; 6 banana; 200 g paneer"), "order: " + order);
+
+        // a printed bill: columns are item, quantity, rate, amount
+        String bill = show(Shopping.fromText(java.util.Arrays.asList(
+                "AVENUE SUPERMARTS LTD", "TATA SALT 1KG  2  28.00  56.00", "TOOR DAL LOOSE  0.512  160.00  81.92",
+                "LIFEBUOY SOAP  4  30.00  120.00", "BASMATI RICE 5KG  1  450.00  450.00", "Items: 4  Qty: 7"), known));
+        check(bill.equals("2 kg salt; 0.51 kg toor dal; 5 kg basmati rice"), "bill: " + bill);
+
+        List<Shopping.Box> boxes = java.util.Arrays.asList(new Shopping.Box("28.00", 300, 101, 121),
+                new Shopping.Box("TATA SALT 1KG", 10, 100, 120), new Shopping.Box("next line", 10, 130, 150));
+        check(Shopping.rows(boxes).equals(java.util.Arrays.asList("TATA SALT 1KG  28.00", "next line")), "rows " + Shopping.rows(boxes));
+
+        List<List<Ingredient>> two = new java.util.ArrayList<List<Ingredient>>();
+        two.add(IngredientParser.parseAll("1 kg onion\n200 g paneer"));
+        two.add(IngredientParser.parseAll("200 g paneer\n2 kg potato"));
+        check(show(Shopping.combine(two)).equals("1 kg onion; 200 g paneer; 2 kg potato"), "overlap " + show(Shopping.combine(two)));
+
+        // into the pantry: top up, convert, new row, staple untouched
+        s.savePantry("r", IngredientParser.parse("2 kg rice"));
+        s.savePantry("o", IngredientParser.parse("6 onion"));
+        int rows = s.pantry().size();
+        Shopping.addToPantry(s, Shopping.parseList("1 kg chawal, 1 kg pyaz, 1 kg salt, 500 g paneer", known));
+        check(stock(s, "rice").ingredient.qty == 3, "rice added " + stock(s, "rice").ingredient.qty);
+        check(stock(s, "onion").ingredient.qty == 16, "kg onions into a count " + stock(s, "onion").ingredient.qty);
+        check(stock(s, "salt").staple && s.pantry().size() == rows + 1, "staple and new row");
+        Shopping.addToPantry(s, Shopping.parseList("250 g paneer", known));
+        check(stock(s, "paneer").ingredient.qty == 750 && s.pantry().size() == rows + 1, "paneer topped up");
+
+        // use it all, then buy again
+        Recipe r = new Recipe();
+        r.name = "All rice"; r.ingredients = IngredientParser.parseAll("3 kg rice");
+        s.saveRecipe(r);
+        Cooking.cook(s, meal(s, "2026-12-22", r.id, 2));
+        check(stock(s, "rice").usedUp(), "used up");
+        Shopping.addToPantry(s, Shopping.parseList("1 kg rice", known));
+        check(stock(s, "rice").ingredient.qty == 1, "bought after using up " + stock(s, "rice").ingredient.qty);
+        s.savePantry("r", IngredientParser.parse("4 kg rice"));
+        check(stock(s, "rice").ingredient.qty == 4, "recount wins");
+    }
+
+    static void gemini() throws Exception {
+        final List<String> known = java.util.Arrays.asList("onion", "milk");
+        final String[] seen = new String[3];
+        com.sun.net.httpserver.HttpServer server =
+                com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        final int[] calls = {0};
+        server.createContext("/i", new com.sun.net.httpserver.HttpHandler() {
+            public void handle(com.sun.net.httpserver.HttpExchange e) throws java.io.IOException {
+                java.util.Scanner in = new java.util.Scanner(e.getRequestBody(), "UTF-8").useDelimiter("\\A");
+                seen[0] = in.next();
+                seen[1] = e.getRequestHeaders().getFirst("x-goog-api-key");
+                seen[2] = e.getRequestURI().toString();
+                int code = 200;
+                String body = "{\"steps\":[{\"type\":\"thought\"},{\"type\":\"model_output\",\"content\":[{\"type\":\"text\",\"text\":"
+                        + org.json.JSONObject.quote("{\"items\":[{\"name\":\"Pyaz\",\"qty\":2,\"unit\":\"kg\"},"
+                        + "{\"name\":\"milk\",\"qty\":3,\"unit\":\"pc\"},{\"name\":\"\",\"qty\":1,\"unit\":\"g\"}]}") + "}]}]}";
+                if (++calls[0] == 1) { code = 429; body = "{\"error\":{\"message\":\"quota\"}}"; }
+                if ("bad".equals(seen[1])) { code = 400; body = "{\"error\":{\"message\":\"API key not valid\"}}"; }
+                byte[] out = body.getBytes("UTF-8");
+                e.sendResponseHeaders(code, out.length);
+                e.getResponseBody().write(out);
+                e.close();
+            }
+        });
+        server.start();
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/i";
+        List<Ingredient> got = GeminiClient.read(url, "test-key", java.util.Arrays.asList("QUJD"), known);
+        check(show(got).equals("2 kg onion; 3 milk"), "gemini " + show(got));
+        check(calls[0] == 2 && seen[0].contains("gemini-3.5-flash-lite"), "falls back when busy");
+        org.json.JSONObject sent = new org.json.JSONObject(seen[0]);
+        check(!sent.getBoolean("store") && seen[1].equals("test-key") && !seen[2].contains("test-key"), "request");
+        check(sent.getJSONArray("input").length() == 2, "one picture and the question");
+        try {
+            GeminiClient.read(url, "bad", java.util.Arrays.asList("QUJD"), known);
+            check(false, "bad key accepted");
+        } catch (java.io.IOException e) {
+            check(e.getMessage().contains("API key not valid"), e.getMessage());
+        }
+        server.stop(0);
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -278,6 +396,8 @@ public class CoreTest {
         cooking();
         updates();
         suggestions();
+        shopping();
+        gemini();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

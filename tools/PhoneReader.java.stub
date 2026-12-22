@@ -1,0 +1,16 @@
+package app.rasoi;
+
+import android.graphics.Bitmap;
+import java.util.List;
+
+/** Stands in for PhoneReader in a hand build, which cannot download Google's ML Kit. */
+final class PhoneReader {
+    interface Done {
+        void read(List<List<String>> rowsPerPicture);
+        void failed(String why);
+    }
+
+    static void read(List<Bitmap> pictures, Done done) {
+        done.failed("Reading on the phone is only in the GitHub build.");
+    }
+}

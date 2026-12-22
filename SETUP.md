@@ -27,6 +27,11 @@ between the two of you. Do not share the sheet itself: keep General access on **
 
 If you edit the script later: Deploy > Manage deployments > edit > Version: New version.
 
+## Reading bills with Gemini (optional)
+1. On the phone: Sync tab > Add Gemini key > Get a free key. Create a key in Google AI Studio.
+2. Copy it, come back to Rasoi, paste and save.
+Each phone that uses Gemini needs a key typed in. It is not synced or backed up.
+
 ## When does it sync?
 When you open the app, every 5 minutes while it is open, a few seconds after a change, and when
 you tap the button.

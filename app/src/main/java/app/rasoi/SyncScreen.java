@@ -64,6 +64,16 @@ final class SyncScreen {
             }
         }), Ui.match());
 
+        page.addView(ui.heading("Bill reading"));
+        boolean hasKey = !ScanFlow.geminiKey(app).isEmpty();
+        page.addView(ui.text("Reading on this phone needs no setup. Gemini needs a free key on each phone "
+                + "that uses it. " + (hasKey ? "A key is saved on this phone." : "No key on this phone."),
+                13, Ui.MUTED));
+        page.addView(ui.button(hasKey ? "Change or remove Gemini key" : "Add Gemini key", false,
+                new View.OnClickListener() {
+                    public void onClick(View v) { ScanFlow.keyDialog(app, null); }
+                }), Ui.match());
+
         TextView version = ui.text("Version " + app.updater.versionName + (app.updater.enabled()
                 ? "  ·  Updates are offered automatically. Tap to check now." : "  ·  Hand build, no updates."),
                 13, Ui.MUTED);

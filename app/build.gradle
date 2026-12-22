@@ -11,9 +11,11 @@ android {
         minSdk 26
         targetSdk 34
         // GitHub passes these in, so every published build is newer than the last.
-        versionCode((findProperty('versionCode') ?: '4') as int)
-        versionName(findProperty('versionName') ?: '0.4')
+        versionCode((findProperty('versionCode') ?: '5') as int)
+        versionName(findProperty('versionName') ?: '0.5')
         manifestPlaceholders = [updateRepo: findProperty('updateRepo') ?: '']
+        // Both phones are 64-bit ARM; leaving out other chips keeps the download small.
+        ndk { abiFilters 'arm64-v8a' }
     }
 
     // The key is never committed. GitHub restores it from a repository secret.
@@ -40,4 +42,9 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // Reads text in pictures on the phone (bill scanning). The only library in the app.
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
 }

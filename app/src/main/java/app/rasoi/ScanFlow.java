@@ -1,0 +1,416 @@
+package app.rasoi;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.provider.MediaStore;
+import android.speech.RecognizerIntent;
+import android.text.InputType;
+import android.util.Base64;
+import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import app.rasoi.core.GeminiClient;
+import app.rasoi.core.Ingredient;
+import app.rasoi.core.IngredientParser;
+import app.rasoi.core.Names;
+import app.rasoi.core.Shopping;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Getting bought groceries into the pantry: from pictures (shared, picked or taken), by voice or
+ * typed. Everything ends in one list you check before it is added.
+ */
+final class ScanFlow {
+    private static final int PICK = 11, CAMERA = 12, SPEAK = 13;
+    private static final int MAX_PICTURES = 6;
+
+    private final MainActivity app;
+    private final Handler handler = new Handler();
+    /** Where the camera was asked to write; kept across a restart of the screen. */
+    String cameraUri = "";
+    /** Cancelling a read makes its late answer be ignored. */
+    private int reading;
+
+    ScanFlow(MainActivity app) {
+        this.app = app;
+    }
+
+    // ---- where pictures and words come from ----
+
+    void pick() {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        start(i, PICK, "No app can pick pictures");
+    }
+
+    /** Needs no permission from Android 10 on. */
+    static boolean canTakePhoto() {
+        return Build.VERSION.SDK_INT >= 29;
+    }
+
+    void takePhoto() {
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Images.Media.DISPLAY_NAME, "rasoi-bill-" + System.currentTimeMillis() + ".jpg");
+        v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+        Uri uri = app.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+        if (uri == null) {
+            app.toast("Could not start the camera");
+            return;
+        }
+        cameraUri = uri.toString();
+        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        i.setClipData(ClipData.newRawUri("", uri));
+        if (!start(i, CAMERA, "No camera app found")) removePhoto();
+    }
+
+    void speak() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say what you bought, like: 2 kg aloo, 1 kg tamatar");
+        start(i, SPEAK, "Voice typing is not available on this phone");
+    }
+
+    private boolean start(Intent i, int code, String sorry) {
+        try {
+            app.startActivityForResult(i, code);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            app.toast(sorry);
+            return false;
+        }
+    }
+
+    private void removePhoto() {
+        if (cameraUri.isEmpty()) return;
+        try {
+            app.getContentResolver().delete(Uri.parse(cameraUri), null, null);
+        } catch (RuntimeException e) {
+            // Already gone, or the gallery kept it. Nothing to do.
+        }
+        cameraUri = "";
+    }
+
+    void onResult(int code, int result, Intent data) {
+        boolean ok = result == Activity.RESULT_OK;
+        if (code == CAMERA) {
+            if (ok && !cameraUri.isEmpty()) {
+                List<Uri> one = new ArrayList<Uri>();
+                one.add(Uri.parse(cameraUri));
+                chooseReader(one);
+            } else {
+                removePhoto();
+            }
+        } else if (code == PICK && ok && data != null) {
+            List<Uri> uris = new ArrayList<Uri>();
+            ClipData clip = data.getClipData();
+            for (int i = 0; clip != null && i < clip.getItemCount(); i++) uris.add(clip.getItemAt(i).getUri());
+            if (uris.isEmpty() && data.getData() != null) uris.add(data.getData());
+            chooseReader(uris);
+        } else if (code == SPEAK && ok && data != null) {
+            ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (heard != null && !heard.isEmpty()) {
+                review(Shopping.parseList(heard.get(0), Shopping.known(app.store)), "Heard: " + heard.get(0));
+            }
+        }
+    }
+
+    /** Pictures shared to Rasoi from another app, such as an order screenshot. */
+    @SuppressWarnings("deprecation")
+    void onShared(Intent intent) {
+        List<Uri> uris = new ArrayList<Uri>();
+        if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Uri one = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (one != null) uris.add(one);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) uris.addAll(many);
+        }
+        if (!uris.isEmpty()) chooseReader(uris);
+    }
+
+    // ---- reading ----
+
+    private void chooseReader(List<Uri> all) {
+        final List<Uri> uris = new ArrayList<Uri>();
+        // Only pictures another app handed over properly, never a path into our own files.
+        for (Uri u : all) if (u != null && "content".equals(u.getScheme()) && uris.size() < MAX_PICTURES) uris.add(u);
+        if (uris.isEmpty()) return;
+        String count = uris.size() == 1 ? "1 picture" : uris.size() + " pictures";
+        new AlertDialog.Builder(app).setTitle("Read " + count)
+                .setMessage("This phone: the picture stays here. It only finds groceries Rasoi knows by name "
+                        + "and makes more mistakes.\n\nGemini: reads more layouts. The picture goes to Google, "
+                        + "which can use it to improve its products on the free tier, so crop out your address.")
+                .setPositiveButton("Gemini", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { withGemini(uris); }
+                })
+                .setNeutralButton("This phone", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { onPhone(uris); }
+                })
+                .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { removePhoto(); }
+                })
+                .show();
+    }
+
+    private AlertDialog busy(String title) {
+        final int mine = ++reading;
+        ProgressBar spinner = new ProgressBar(app);
+        spinner.setPadding(0, app.ui.dp(16), 0, app.ui.dp(8));
+        AlertDialog d = new AlertDialog.Builder(app).setTitle(title).setView(spinner).setCancelable(false)
+                .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        if (reading == mine) reading++;
+                    }
+                })
+                .show();
+        return d;
+    }
+
+    private void onPhone(final List<Uri> uris) {
+        final AlertDialog wait = busy("Reading on this phone...");
+        final int mine = reading;
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    final List<Bitmap> pictures = new ArrayList<Bitmap>();
+                    for (Uri u : uris) pictures.add(load(u));
+                    handler.post(new Runnable() {
+                        public void run() { recognise(pictures, wait, mine); }
+                    });
+                } catch (final Exception e) {
+                    handler.post(new Runnable() {
+                        public void run() { finish(wait, mine, null, e.getMessage()); }
+                    });
+                }
+            }
+        }).start();
+    }
+
+    private void recognise(List<Bitmap> pictures, final AlertDialog wait, final int mine) {
+        PhoneReader.read(pictures, new PhoneReader.Done() {
+            public void read(List<List<String>> rowsPerPicture) {
+                List<String> known = Shopping.known(app.store);
+                List<List<Ingredient>> found = new ArrayList<List<Ingredient>>();
+                for (List<String> rows : rowsPerPicture) found.add(Shopping.fromText(rows, known));
+                finish(wait, mine, Shopping.combine(found), null);
+            }
+
+            public void failed(String why) {
+                finish(wait, mine, null, why);
+            }
+        });
+    }
+
+    private void withGemini(final List<Uri> uris) {
+        final String key = geminiKey(app);
+        if (key.isEmpty()) {
+            keyDialog(app, new Runnable() {
+                public void run() { withGemini(uris); }
+            });
+            return;
+        }
+        final AlertDialog wait = busy("Gemini is reading...");
+        final int mine = reading;
+        final List<String> known = Shopping.known(app.store);
+        new Thread(new Runnable() {
+            public void run() {
+                List<Ingredient> found = null;
+                String error = null;
+                try {
+                    List<String> jpegs = new ArrayList<String>();
+                    for (Uri u : uris) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        load(u).compress(Bitmap.CompressFormat.JPEG, 85, out);
+                        jpegs.add(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+                    }
+                    found = GeminiClient.read(GeminiClient.BASE, key, jpegs, known);
+                } catch (Exception e) {
+                    error = e.getMessage();
+                }
+                final List<Ingredient> items = found;
+                final String failed = error;
+                handler.post(new Runnable() {
+                    public void run() { finish(wait, mine, items, failed); }
+                });
+            }
+        }).start();
+    }
+
+    private void finish(AlertDialog wait, int mine, List<Ingredient> found, String error) {
+        if (app.isDestroyed()) return;
+        wait.dismiss();
+        removePhoto();
+        if (mine != reading) return;
+        if (error != null) {
+            app.message("Could not read the picture", error);
+        } else if (found == null || found.isEmpty()) {
+            app.message("No groceries found", "Try the other reader, or type them in on the Pantry tab.");
+        } else {
+            review(found, "Untick or correct anything that is wrong.");
+        }
+    }
+
+    /** A picture at a size that is quick to read, the right way up. */
+    private Bitmap load(Uri uri) throws Exception {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(in, null, o);
+        }
+        int sample = 1;
+        while ((long) (o.outWidth / sample) * (o.outHeight / sample) > 6000000L) sample *= 2;
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = sample;
+        Bitmap b;
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+            b = BitmapFactory.decodeStream(in, null, o);
+        }
+        if (b == null) throw new IOException("That file is not a picture");
+        int turn = 0;
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+            // Reading camera rotation from a stream needs Android 7; reflection keeps the hand build working.
+            ExifInterface exif = ExifInterface.class.getConstructor(InputStream.class).newInstance(in);
+            int how = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
+            turn = how == 6 ? 90 : how == 3 ? 180 : how == 8 ? 270 : 0;
+        } catch (ReflectiveOperationException e) {
+            // No rotation information; use it as it is.
+        }
+        if (turn == 0) return b;
+        Matrix m = new Matrix();
+        m.postRotate(turn);
+        return Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+    }
+
+    // ---- check, then add ----
+
+    /** Nothing reaches the pantry before you have seen it here. */
+    void review(List<Ingredient> items, String note) {
+        if (items.isEmpty()) {
+            app.message("Nothing to add", note);
+            return;
+        }
+        Ui ui = app.ui;
+        LinearLayout list = ui.column();
+        list.setPadding(ui.dp(16), ui.dp(4), ui.dp(16), ui.dp(4));
+        list.addView(ui.text(note, 13, Ui.MUTED));
+        final List<CheckBox> ticks = new ArrayList<CheckBox>();
+        final List<EditText> lines = new ArrayList<EditText>();
+        for (int i = 0; i <= items.size(); i++) {
+            LinearLayout row = ui.row();
+            CheckBox tick = new CheckBox(app);
+            tick.setChecked(true);
+            EditText line = i < items.size() ? ui.input("", IngredientParser.format(items.get(i)))
+                    : ui.input("Add one more", "");
+            line.setSingleLine();
+            row.addView(tick);
+            row.addView(line, Ui.weight());
+            list.addView(row, Ui.match());
+            ticks.add(tick);
+            lines.add(line);
+        }
+        ScrollView scroll = new ScrollView(app);
+        scroll.addView(list);
+        AlertDialog d = new AlertDialog.Builder(app).setTitle("Add to pantry?").setView(scroll)
+                .setPositiveButton("Add", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        List<Ingredient> chosen = new ArrayList<Ingredient>();
+                        List<String> known = Shopping.known(app.store);
+                        for (int i = 0; i < lines.size(); i++) {
+                            if (!ticks.get(i).isChecked()) continue;
+                            Ingredient x = IngredientParser.parse(lines.get(i).getText().toString());
+                            if (x == null) continue;
+                            chosen.add(new Ingredient(Names.canonical(x.name, known),
+                                    x.qty > 0 ? x.qty : 1, x.unit));
+                        }
+                        add(chosen);
+                    }
+                })
+                .setNegativeButton("Cancel", null).create();
+        d.setCanceledOnTouchOutside(false);
+        d.show();
+    }
+
+    void add(List<Ingredient> chosen) {
+        if (chosen.isEmpty()) return;
+        List<String> done;
+        try {
+            done = Shopping.addToPantry(app.store, chosen);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
+        app.open(MainActivity.PANTRY);
+        StringBuilder s = new StringBuilder();
+        for (String line : done) s.append("• ").append(line).append('\n');
+        app.message("Added to pantry", s.toString().trim());
+    }
+
+    // ---- the Gemini key: typed on the phone, kept on the phone ----
+
+    static String geminiKey(Context c) {
+        return c.getSharedPreferences("secrets", Context.MODE_PRIVATE).getString("gemini", "");
+    }
+
+    static void keyDialog(final MainActivity app, final Runnable after) {
+        final EditText input = app.ui.input("Paste your Gemini API key", "");
+        input.setSingleLine();
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        final boolean saved = !geminiKey(app).isEmpty();
+        AlertDialog.Builder b = new AlertDialog.Builder(app).setTitle("Gemini key")
+                .setMessage("It stays on this phone: it is not synced, backed up or put in the app's code.")
+                .setView(input)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        String key = input.getText().toString().trim();
+                        if (key.isEmpty()) return;
+                        save(app, key);
+                        if (after != null) after.run();
+                    }
+                })
+                .setNeutralButton("Get a free key", null)
+                .setNegativeButton(saved ? "Remove key" : "Cancel", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        if (saved) save(app, "");
+                    }
+                });
+        AlertDialog d = b.show();
+        // Set after show() so opening the website does not close this box.
+        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                try {
+                    app.startActivity(new Intent(Intent.ACTION_VIEW,
+                            Uri.parse("https://aistudio.google.com/api-keys")));
+                } catch (ActivityNotFoundException e) {
+                    app.toast("Open aistudio.google.com in a browser");
+                }
+            }
+        });
+    }
+
+    private static void save(MainActivity app, String key) {
+        app.getSharedPreferences("secrets", Context.MODE_PRIVATE).edit().putString("gemini", key).apply();
+        app.redraw();
+    }
+}

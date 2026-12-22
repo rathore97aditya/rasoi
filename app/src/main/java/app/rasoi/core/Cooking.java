@@ -101,10 +101,15 @@ public final class Cooking {
         return Units.number(qty) + (baseUnit.isEmpty() ? "" : " " + baseUnit);
     }
 
-    /** How much each pantry item has given to cooked meals since you last typed its amount. */
+    /**
+     * How much each pantry item has given to cooked meals since you last typed its amount, less
+     * what was bought since then (those entries are negative).
+     */
     static Map<String, Double> used(Store store) {
         Map<String, Double> out = new LinkedHashMap<String, Double>();
-        for (Rec r : store.live("cooked")) {
+        List<Rec> ledger = new ArrayList<Rec>(store.live("cooked"));
+        ledger.addAll(store.live("bought"));
+        for (Rec r : ledger) {
             JSONArray uses = r.data.optJSONArray("uses");
             for (int i = 0; uses != null && i < uses.length(); i++) {
                 JSONObject u = uses.optJSONObject(i);

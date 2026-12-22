@@ -3,8 +3,12 @@
 Our Personal Rasoi.
 
 A small Android app for planning breakfast, lunch and dinner for the week, keeping a recipe book
-and pantry, and building the grocery list. Java, no libraries. Sync between phones is optional and
+and pantry, and building the grocery list. Java, with one library (ML Kit, to read pictures). Sync between phones is optional and
 goes through your own Google Sheet (`sync/Code.gs`, see `SETUP.md`).
+
+Add what you bought by typing or speaking one line, sharing an order screenshot, or photographing a
+bill. Pictures are read on the phone (Google ML Kit) or, if you choose and add your own key, by
+Gemini.
 
 ## Install
 Open this repository's **Releases** page on the phone and tap `rasoi.apk`. After that the app

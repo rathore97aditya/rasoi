@@ -1,4 +1,4 @@
-# Rasoi 0.4: design note
+# Rasoi 0.5: design note
 
 ## What is in it
 - **Week:** breakfast, lunch, dinner for 7 days; several dishes per meal; eating out; fill from last week.
@@ -11,7 +11,7 @@
 ## Choices, and the Spring version of each
 | Choice | Why | In Spring terms |
 |---|---|---|
-| Native Java, no libraries | Your language, small APK (under 100 KB) | Plain Java before starters |
+| Native Java, one library | Your language; only ML Kit, for reading pictures | Plain Java before starters |
 | `core/` has no Android code | Tested on a normal JVM | Service layer without the web layer |
 | One JSON file of records | Easy to sync and test; move to Room when it grows | A repository over one table |
 | Id, `updatedAt`, delete flag | Two phones can edit offline and still agree | Versioned rows, soft delete |
@@ -49,6 +49,21 @@ the amount you last typed minus those entries (`Store.pantry`).
 Think of a rules engine that ranks candidates, then a preview before anything is saved. Better
 suggestions come from more recipes: with 15, lunch and dinner repeat within a week.
 
+## Adding what you bought (0.5)
+Four ways in, one way out: type, speak, share or pick screenshots, photograph a bill. Each gives a
+list you check before `Shopping.addToPantry` changes anything.
+
+- **Ports and adapters:** `PhoneReader` (ML Kit) and `GeminiClient` are two adapters that both
+  produce a list of `Ingredient`. Everything after that is shared.
+- **Names:** `Names` maps "aloo", "pyaz" or "Amul Toned Milk" to the names your recipes use.
+- **Stock:** a purchase is a `bought` entry in the same ledger as `cooked`, so two phones adding
+  shopping offline both count.
+- **This phone:** pictures stay on the phone. It only finds groceries Rasoi knows by name. ML Kit
+  sends Google usage and diagnostic figures, not the pictures.
+- **Gemini:** needs your own free key, typed into the app (never committed or synced). The pictures
+  go to Google, and on the free tier it may use them to improve its products. Requests are sent with
+  `store: false`.
+
 ## Sync options
 1. **Google Sheet + Apps Script (picked).** Free, no server, no Google Cloud project, and Claude can
    read the sheet with your Drive connection. Weak points: a shared phrase instead of sign-in, a few
@@ -62,7 +77,7 @@ sync, so edits typed into them are lost. Having Claude suggest a week back into 
 
 ## Good next steps
 1. Ticked groceries go into the pantry.
-2. Bill scanning to add what you bought.
+2. Reminders to soak rajma and chickpeas, a widget, nutrition.
 3. Calories or protein per meal, reminders to soak rajma and chickpeas, a home-screen widget.
 
 ## Updates
