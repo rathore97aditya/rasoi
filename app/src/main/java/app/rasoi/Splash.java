@@ -15,11 +15,11 @@ import android.view.animation.LinearInterpolator;
 
 /**
  * The opening: a bowl settles, steam rises, the tagline appears, and it fades into the app.
- * Under a second. The app loads underneath meanwhile, so nothing is held back, and a tap skips it.
+ * About two seconds. The app loads underneath meanwhile, and a tap skips it.
  */
 final class Splash extends View {
     private static final String TAGLINE = "What\u2019s cooking today?";
-    private static final int LENGTH = 950, FADE = 780;
+    private static final int LENGTH = 2100, FADE = 1850;
 
     private final float dp;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -113,7 +113,7 @@ final class Splash extends View {
         canvas.drawColor(Ui.BACKGROUND);
         float cx = getWidth() / 2f, rim = getHeight() * 0.46f;
 
-        float in = ease(part(0, 260));
+        float in = ease(part(0, 420));
         canvas.save();
         canvas.scale(0.75f + 0.25f * in, 0.75f + 0.25f * in, cx, rim + 30 * dp);
         fill.setAlpha((int) (255 * in));
@@ -131,14 +131,17 @@ final class Splash extends View {
 
         // Three wisps, the middle one first and tallest.
         for (int i = -1; i <= 1; i++) {
-            int start = i == 0 ? 160 : 240;
-            float up = ease(part(start, start + 480));
+            int start = i == 0 ? 300 : 420;
+            float up = ease(part(start, start + 800));
             if (up == 0) continue;
             float x = cx + i * 28 * dp, foot = rim - 16 * dp;
             float tall = (i == 0 ? 68 : 54) * dp;
+            // It keeps drifting once drawn, so that the wait is not a still picture.
+            float sway = (float) Math.sin(now / 190.0 + i) * 4 * dp;
             path.reset();
             path.moveTo(x, foot);
-            path.cubicTo(x - 16 * dp, foot - tall * 0.33f, x + 16 * dp, foot - tall * 0.66f, x, foot - tall);
+            path.cubicTo(x - 16 * dp + sway, foot - tall * 0.33f, x + 16 * dp - sway, foot - tall * 0.66f,
+                    x + sway / 2, foot - tall);
             PathMeasure measure = new PathMeasure(path, false);
             part.reset();
             measure.getSegment(0, measure.getLength() * up, part, true);
@@ -146,7 +149,7 @@ final class Splash extends View {
             canvas.drawPath(part, steam);
         }
 
-        float said = ease(part(200, 460));
+        float said = ease(part(550, 950));
         words.setAlpha((int) (255 * said));
         canvas.drawText(TAGLINE, cx, rim + 112 * dp + 10 * dp * (1 - said), words);
     }

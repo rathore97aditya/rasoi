@@ -63,10 +63,18 @@ splash() {
     $adb shell am force-stop app.rasoi
     $adb shell am start -n app.rasoi/.MainActivity
     for t in a b c d e; do sleep 1; shot "$1-$t"; done
-    sleep 8
+    sleep 18
     shot "$1-after"
 }
 splash opening
+# A tap part of the way through goes straight to the app.
+$adb shell am force-stop app.rasoi
+$adb shell am start -n app.rasoi/.MainActivity
+sleep 6
+shot opening-before-tap
+$adb shell input tap 540 1200
+sleep 2
+shot opening-tapped
 $adb shell cmd uimode night yes; sleep 3
 splash opening-dark
 $adb shell cmd uimode night no; sleep 3
