@@ -30,6 +30,14 @@ $adb logcat -c
 
 mkdir -p screens
 shot() { $adb exec-out screencap -p > "screens/$1.png"; }
+# Taps the first thing whose spoken label starts with the given words.
+tap() {
+    $adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    set -- $($adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 "content-desc=\"$1" \
+        | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*')
+    [ $# -eq 4 ] && $adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    sleep 6
+}
 open() { $adb shell am force-stop app.rasoi; $adb shell am start -W -n app.rasoi/.MainActivity; sleep "${1:-12}"; }
 
 $adb shell wm size 1080x2340
@@ -37,6 +45,11 @@ $adb shell wm density 440
 open 45
 open 15
 shot 1-week
+tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true
+tap "add to" && shot 7-add-picker && $adb shell input keyevent BACK && sleep 2 || true
+tap "Recipes" && shot 8-recipes || true
+tap "Grocery" && shot 9-grocery || true
+tap "Week" || true
 $adb shell input swipe 540 1800 540 500 600; sleep 4
 shot 2-week-scrolled
 $adb shell input swipe 540 1900 540 200 300; sleep 1

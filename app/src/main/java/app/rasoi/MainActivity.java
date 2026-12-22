@@ -515,6 +515,7 @@ public class MainActivity extends Activity {
         TextView name = ui.text(TABS[index], 12, on ? Ui.TEXT : Ui.MUTED);
         if (on) name.setTypeface(Ui.MEDIUM);
         name.setPadding(0, ui.dp(3), 0, 0);
+        name.setGravity(Gravity.CENTER);
         item.addView(name);
         item.setContentDescription(TABS[index]);
         item.setSelected(on);
