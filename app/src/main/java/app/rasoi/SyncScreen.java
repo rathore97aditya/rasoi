@@ -62,8 +62,8 @@ final class SyncScreen {
 
         household(page);
         boolean hasKey = !ScanFlow.geminiKey(app).isEmpty();
-        View bill = ui.option("Bill reading", hasKey ? "A Gemini key is saved on this phone"
-                : "On this phone. Add a free Gemini key to use Gemini too", new View.OnClickListener() {
+        View bill = ui.option("Bill reading", hasKey ? "A Gemini key is saved on this device"
+                : "On this device. Add a free Gemini key to use Gemini too", new View.OnClickListener() {
             public void onClick(View v) { ScanFlow.keyDialog(app, null); }
         });
         bill.setTag("t-bill");
