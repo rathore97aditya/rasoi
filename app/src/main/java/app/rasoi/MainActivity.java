@@ -545,6 +545,7 @@ public class MainActivity extends Activity {
                 else new AddSheet(MainActivity.this, atHome).show();
             }
         });
+        b.setContentDescription(label);
         b.setMinimumHeight(ui.dp(56));
         b.setPadding(ui.dp(18), 0, ui.dp(22), 0);
         b.setElevation(ui.dp(6));

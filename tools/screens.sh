@@ -38,6 +38,14 @@ tap() {
     [ $# -eq 4 ] && $adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
     sleep 6
 }
+# Taps the first thing whose visible text starts with the given words.
+tapText() {
+    $adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    set -- $($adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 " text=\"$1" \
+        | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*')
+    [ $# -eq 4 ] && $adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    sleep 6
+}
 open() { $adb shell am force-stop app.rasoi; $adb shell am start -W -n app.rasoi/.MainActivity; sleep "${1:-12}"; }
 
 $adb shell wm size 1080x2340
@@ -56,7 +64,10 @@ tap "close" || true
 tap "Grocery" && shot 9-grocery || true
 tap "mark " && tap "mark " && shot 10-ticked && tap "show at home" && shot 11-at-home || true
 tap "ticked off" && shot 12-ticked-list && tap "untick " && shot 13-after-undo || true
-tap "Add items" && shot 14-add-sheet && tap "close" || true
+# The add sheet, and a typed list with amounts.
+tap "Add items" && shot 14-add-sheet && tapText "Search, or type" \
+    && $adb shell input text '2%skg%sbesan,1%skg%srajma' && sleep 4 && shot 14b-typed-list \
+    && tapText "Add 2 kg" && shot 14c-review && tapText "ADD" && shot 14d-added && tapText "OK" || true
 tap "show to buy" || true
 tap "Sync" && shot 15-sync-new || true
 tap "Week" || true
