@@ -40,7 +40,7 @@ import java.io.StringWriter;
 public class MainActivity extends Activity {
     private static final String[] TABS = {"Week", "Grocery", "Recipes", "Pantry", "Sync"};
     private static final String[] ICONS = {"📅", "🛒", "🍲", "🥕", "🔄"};
-    private static final int PHOTO = 21;
+    private static final int PHOTO = 21, COVER = 22;
 
     Store store;
     Ui ui;
@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
     Images images;
     /** The dish or grocery a photo is being chosen for. */
     private String photoFor = "";
+    /** The recipe a reel cover is being chosen for. */
+    private String coverFor = "";
     static final int PANTRY = 3;
     private boolean syncing;
     private boolean syncAgain;
@@ -93,6 +95,7 @@ public class MainActivity extends Activity {
             tab = state.getInt("tab", 0);
             week = state.getString("week", week);
             photoFor = state.getString("photoFor", "");
+            coverFor = state.getString("coverFor", "");
         }
         file = new File(getFilesDir(), "rasoi.json");
         loadData();
@@ -114,6 +117,7 @@ public class MainActivity extends Activity {
         out.putString("week", week);
         out.putString("camera", scan.cameraUri);
         out.putString("photoFor", photoFor);
+        out.putString("coverFor", coverFor);
     }
 
     /** Pictures shared while Rasoi is already open. */
@@ -141,6 +145,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(code, result, data);
         if (code == PHOTO) {
             if (result == RESULT_OK && data != null && data.getData() != null) keepPhoto(data.getData(), photoFor);
+            return;
+        }
+        if (code == COVER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) saveCover(data.getData(), coverFor);
             return;
         }
         scan.onResult(code, result, data);
@@ -252,6 +260,50 @@ public class MainActivity extends Activity {
                         images.changed(name);
                         redraw();
                         toast("Photo saved on this phone");
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** Your screenshot of the reel, shown before Instagram opens. */
+    void pickCover(String recipeId) {
+        coverFor = recipeId;
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
+        try {
+            startActivityForResult(i, COVER);
+        } catch (android.content.ActivityNotFoundException e) {
+            toast("No app can pick pictures");
+        }
+    }
+
+    void saveCover(final android.net.Uri picture, final String recipeId) {
+        if (!"content".equals(picture.getScheme())) return;
+        new Thread(new Runnable() {
+            public void run() {
+                String small = null, problem = null;
+                try {
+                    small = images.cover(picture, Store.COVER_LIMIT);
+                } catch (Exception e) {
+                    problem = e.getMessage();
+                }
+                final String jpg = small, failed = problem;
+                handler.post(new Runnable() {
+                    public void run() {
+                        if (isDestroyed()) return;
+                        // Read again: a sync may have changed the recipe in the meantime.
+                        app.rasoi.core.Recipe r = store.recipe(recipeId);
+                        if (failed != null || r == null || r.reel.isEmpty()) {
+                            toast("Could not use it" + (failed == null ? "" : ": " + failed));
+                            return;
+                        }
+                        try {
+                            store.saveCover(recipeId, r.reel, jpg);
+                        } catch (org.json.JSONException e) {
+                            throw new IllegalStateException(e);
+                        }
+                        changed();
+                        new RecipeScreen(MainActivity.this).previewReel(r);
                     }
                 });
             }

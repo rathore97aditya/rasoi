@@ -542,6 +542,38 @@ public class CoreTest {
         check(other.recipe(r.id).reel.equals(clean) && !other.recipe(r.id).video.isEmpty(), "both sync");
     }
 
+    // ---- reel covers ----
+
+    static void covers() throws Exception {
+        Store s = new Store();
+        Recipe r = new Recipe();
+        r.name = "Test";
+        r.reel = "https://www.instagram.com/reel/C9abc_DE-12/";
+        s.saveRecipe(r);
+        check(s.cover(r.id).isEmpty(), "no cover yet");
+        s.saveCover(r.id, r.reel, "abcd");
+        check(s.cover(r.id).equals("abcd"), "cover");
+        Store other = new Store();
+        other.merge(s.toArray());
+        check(other.cover(r.id).equals("abcd"), "cover syncs");
+        r.reel = "https://www.instagram.com/reel/DIFFERENT00/";
+        s.saveRecipe(r);
+        check(s.cover(r.id).isEmpty(), "a new link drops the old picture");
+        r.reel = "https://www.instagram.com/reel/C9abc_DE-12/";
+        s.saveRecipe(r);
+        s.removeCover(r.id);
+        check(s.cover(r.id).isEmpty() && !s.save().contains("abcd"), "picture removed, not just hidden");
+        other.merge(s.toArray());
+        check(other.cover(r.id).isEmpty(), "removal syncs");
+        boolean refused = false;
+        try {
+            s.saveCover(r.id, r.reel, new String(new char[Store.COVER_LIMIT + 1]).replace('\0', 'a'));
+        } catch (IllegalArgumentException e) {
+            refused = true;
+        }
+        check(refused, "too big for a sheet cell");
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -640,6 +672,7 @@ public class CoreTest {
         pictures();
         videos();
         reels();
+        covers();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

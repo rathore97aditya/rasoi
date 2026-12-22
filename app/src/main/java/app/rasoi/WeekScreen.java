@@ -335,7 +335,7 @@ final class WeekScreen {
                         String choice = labels[which];
                         if (choice.startsWith("View")) new RecipeScreen(app).view(recipe.id);
                         else if (choice.equals("Watch video")) new RecipeScreen(app).preview(recipe.name, recipe.video);
-                        else if (choice.equals("Watch reel")) new RecipeScreen(app).previewReel(recipe.name, recipe.reel);
+                        else if (choice.equals("Watch reel")) new RecipeScreen(app).previewReel(recipe);
                         else if (choice.equals("Search YouTube")) {
                             new RecipeScreen(app).open(Videos.search(recipe.name));
                         }

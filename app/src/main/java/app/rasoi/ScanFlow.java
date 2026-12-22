@@ -35,6 +35,7 @@ import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Invoice;
 import app.rasoi.core.Names;
+import app.rasoi.core.Recipe;
 import app.rasoi.core.Shopping;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -61,6 +62,8 @@ final class ScanFlow {
     String cameraUri = "";
     /** Cancelling a read makes its late answer be ignored. */
     private int reading;
+    /** True while handling something shared from another app, which may be a reel's screenshot. */
+    private boolean fromShare;
 
     ScanFlow(MainActivity app) {
         this.app = app;
@@ -159,7 +162,11 @@ final class ScanFlow {
             ArrayList<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
             if (many != null) uris.addAll(many);
         }
-        if (!uris.isEmpty()) chooseReader(uris);
+        if (!uris.isEmpty()) {
+            fromShare = true;
+            chooseReader(uris);
+            fromShare = false;
+        }
     }
 
     // ---- reading ----
@@ -230,7 +237,7 @@ final class ScanFlow {
                         + "Google, which can use it to improve its products on the free tier."
                 : "The picture goes to Google, which can use it to improve its products on the free tier, "
                         + "so crop out your address.";
-        new AlertDialog.Builder(app).setTitle("Read " + count)
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Read " + count)
                 .setMessage("This phone: nothing is sent anywhere. It only finds groceries Rasoi knows by "
                         + "name and makes more mistakes.\n\nGemini: reads more layouts. " + warning)
                 .setPositiveButton("Gemini", new DialogInterface.OnClickListener() {
@@ -242,7 +249,22 @@ final class ScanFlow {
                 .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { removePhoto(); }
                 })
-                .show();
+                .create();
+        boolean reels = false;
+        for (Recipe r : app.store.recipes()) reels |= !r.reel.isEmpty();
+        // One picture shared from outside may be a reel's screenshot rather than a bill.
+        if (fromShare && reels && !pdf && uris.size() == 1) {
+            LinearLayout extra = app.ui.column();
+            extra.setPadding(app.ui.dp(20), app.ui.dp(12), app.ui.dp(20), 0);
+            extra.addView(app.ui.button("It's a reel's cover picture", false, new View.OnClickListener() {
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    new RecipeScreen(app).attachCover(uris.get(0));
+                }
+            }), Ui.match());
+            dialog.setView(extra);
+        }
+        dialog.show();
     }
 
     private AlertDialog busy(String title) {

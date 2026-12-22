@@ -8,6 +8,7 @@ import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.util.Base64;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
@@ -285,8 +286,35 @@ final class Images {
 
     /** Keeps a small upright copy of a picture you chose. Call off the main thread. */
     void keepOwn(Uri picture, String name) throws IOException {
-        String key = Photos.key(name);
-        File part = new File(folder, "own-" + key + ".part");
+        Bitmap b = read(picture, 800);
+        try (OutputStream out = new FileOutputStream(own(Photos.key(name)))) {
+            b.compress(Bitmap.CompressFormat.JPEG, 85, out);
+        }
+    }
+
+    /**
+     * A screenshot shrunk until it fits in one cell of the sync sheet, as base64. About 270 by 600
+     * pixels for a phone screen. Call off the main thread.
+     */
+    String cover(Uri picture, int limit) throws IOException {
+        Bitmap b = read(picture, 300);
+        for (int side = 600; side >= 200; side -= 100) {
+            float scale = Math.min(1f, side / (float) Math.max(b.getWidth(), b.getHeight()));
+            Bitmap small = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * scale)),
+                    Math.max(1, Math.round(b.getHeight() * scale)), true);
+            for (int quality = 75; quality >= 45; quality -= 15) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                small.compress(Bitmap.CompressFormat.JPEG, quality, out);
+                String text = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                if (text.length() <= limit) return text;
+            }
+        }
+        throw new IOException("That picture could not be made small enough");
+    }
+
+    /** A chosen picture, the right way up, at about {@code size} pixels on its short side. */
+    private Bitmap read(Uri picture, int size) throws IOException {
+        File part = File.createTempFile("pick", null, context.getCacheDir());
         try {
             try (InputStream in = context.getContentResolver().openInputStream(picture);
                  OutputStream out = new FileOutputStream(part)) {
@@ -299,7 +327,7 @@ final class Images {
                     if (total > 30000000L) throw new IOException("That picture is too large");
                 }
             }
-            Bitmap b = decode(part, 800);
+            Bitmap b = decode(part, size);
             if (b == null) throw new IOException("That file is not a picture");
             int turn = 0;
             try {
@@ -314,9 +342,7 @@ final class Images {
                 m.postRotate(turn);
                 b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
             }
-            try (OutputStream out = new FileOutputStream(own(key))) {
-                b.compress(Bitmap.CompressFormat.JPEG, 85, out);
-            }
+            return b;
         } finally {
             part.delete();
         }

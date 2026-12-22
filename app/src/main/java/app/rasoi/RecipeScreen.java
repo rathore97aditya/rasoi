@@ -5,10 +5,12 @@ import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.CheckBox;
@@ -106,7 +108,7 @@ final class RecipeScreen {
         });
         if (!r.reel.isEmpty()) {
             action(video, "▶ Watch reel", new View.OnClickListener() {
-                public void onClick(View v) { previewReel(r.name, r.reel); }
+                public void onClick(View v) { previewReel(r); }
             });
         }
         sheet.body.addView(video, Ui.match());
@@ -153,6 +155,7 @@ final class RecipeScreen {
                 app.confirm("Delete " + r.name + "?", "Delete", new Runnable() {
                     public void run() {
                         sheet.dialog.dismiss();
+                        app.store.removeCover(r.id);
                         app.store.delete(r.id);
                         app.changed();
                     }
@@ -333,15 +336,27 @@ final class RecipeScreen {
 
     /**
      * Instagram gives apps no picture for a reel without a Meta account and token (and dropped
-     * thumbnails from that too in 2025), so the dish's own photo stands in.
+     * thumbnails from that too in 2025), so it is your screenshot, or the dish photo until you add one.
      */
-    void previewReel(String dish, final String link) {
-        String clean = Videos.reel(link);
-        if (clean.isEmpty()) return;
+    void previewReel(final Recipe r) {
+        final String link = Videos.reel(r.reel);
+        if (link.isEmpty()) return;
+        final Bitmap cover = picture(app.store.cover(r.id));
         LinearLayout body = ui.column();
         body.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
         FrameLayout frame = new FrameLayout(app);
-        View photo = app.images.tile(dish, 14);
+        frame.setBackground(ui.fill(Ui.TEXT, 14));
+        frame.setClipToOutline(true);
+        View photo;
+        if (cover == null) {
+            photo = app.images.tile(r.name, 14);
+        } else {
+            ImageView shot = new ImageView(app);
+            shot.setImageBitmap(cover);
+            shot.setScaleType(ImageView.ScaleType.FIT_CENTER); // the whole screenshot, nothing cut off
+            shot.setContentDescription("Your screenshot of the reel");
+            photo = shot;
+        }
         frame.addView(photo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
         TextView play = ui.text("▶", 24, Ui.CARD);
@@ -349,15 +364,29 @@ final class RecipeScreen {
         play.setBackground(ui.fill(Ui.PRIMARY, 30));
         play.setContentDescription("Open in Instagram");
         frame.addView(play, new FrameLayout.LayoutParams(ui.dp(60), ui.dp(60), Gravity.CENTER));
-        body.addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(190)));
-        TextView note = ui.text("Your dish photo. Instagram does not let apps show the reel's own picture.",
-                12, Ui.MUTED);
-        note.setPadding(0, ui.dp(8), 0, 0);
-        body.addView(note);
-        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle(dish).setView(body)
+        // A screenshot is tall, so give it what the screen can spare.
+        int height = cover == null ? 190
+                : Math.max(200, Math.min(420, app.getResources().getConfiguration().screenHeightDp - 320));
+        body.addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(height)));
+        if (cover == null) {
+            TextView note = ui.text("This is your dish photo. Screenshot the reel and add it as the cover "
+                    + "to see it here.", 12, Ui.MUTED);
+            note.setPadding(0, ui.dp(8), 0, 0);
+            body.addView(note);
+        }
+        ScrollView scroll = new ScrollView(app);
+        scroll.addView(body);
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle(r.name).setView(scroll)
                 .setPositiveButton("Open in Instagram", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { open(link); }
                 })
+                .setNeutralButton(cover == null ? "Add cover" : "Change cover",
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int which) {
+                                if (cover == null) app.pickCover(r.id);
+                                else changeCover(r);
+                            }
+                        })
                 .setNegativeButton("Close", null)
                 .create();
         play.setOnClickListener(new View.OnClickListener() {
@@ -368,6 +397,54 @@ final class RecipeScreen {
         });
         dialog.show();
     }
+
+    private void changeCover(final Recipe r) {
+        new AlertDialog.Builder(app).setTitle("Cover for " + r.name)
+                .setItems(new String[] {"Choose another screenshot", "Remove the cover"},
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int which) {
+                                if (which == 0) {
+                                    app.pickCover(r.id);
+                                } else {
+                                    app.store.removeCover(r.id);
+                                    app.changed();
+                                }
+                            }
+                        }).show();
+    }
+
+    private static Bitmap picture(String base64) {
+        if (base64.isEmpty()) return null;
+        try {
+            byte[] data = Base64.decode(base64, Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(data, 0, data.length);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** A screenshot shared to Rasoi: whose reel is it? Only recipes with a reel can take one. */
+    void attachCover(final Uri picture) {
+        final List<Recipe> reels = new ArrayList<Recipe>(), covered = new ArrayList<Recipe>();
+        for (Recipe r : app.store.recipes()) {
+            if (r.reel.isEmpty()) continue;
+            (app.store.cover(r.id).isEmpty() ? reels : covered).add(r);
+        }
+        reels.addAll(covered); // the ones still without a cover come first
+        String[] names = new String[reels.size()];
+        for (int i = 0; i < names.length; i++) {
+            Recipe r = reels.get(i);
+            names[i] = r.name + (app.store.cover(r.id).isEmpty() ? "" : "  (replace cover)");
+        }
+        new AlertDialog.Builder(app).setTitle("Cover for which reel?")
+                .setItems(names, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        app.saveCover(picture, reels.get(which).id);
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
 
     private void action(LinearLayout row, String label, View.OnClickListener click) {
         LinearLayout.LayoutParams p = Ui.weight();

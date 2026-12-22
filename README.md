@@ -17,7 +17,9 @@ fetched from Wikipedia the first time and kept on the phone (credits under Sync)
 A recipe can hold a YouTube link and an Instagram reel link: paste them, or share the video to Rasoi
 and pick the recipe. They sync to the other phone. Without a YouTube link, a button searches YouTube
 for the dish. YouTube videos show their thumbnail before opening; Instagram gives apps no picture
-without a Meta token (and no thumbnail through it since late 2025), so a reel shows the dish photo.
+without a Meta token (and no thumbnail through it since late 2025), so a reel shows your own
+screenshot of it (add it in the popup, or share the screenshot to Rasoi), or the dish photo until then.
+The screenshot is shrunk and synced to the other phone through your sheet.
 
 ## Install
 Open this repository's **Releases** page on the phone and tap `rasoi.apk`. After that the app

@@ -177,6 +177,29 @@ public final class Store {
         put(r.id, "recipe", encode(r), false);
     }
 
+    // ---- your screenshot of a reel, kept small so it can travel through the sheet ----
+
+    /** A sheet cell holds 50,000 characters; this leaves room for the rest of the record. */
+    public static final int COVER_LIMIT = 30000;
+
+    public void saveCover(String recipeId, String reel, String jpegBase64) throws JSONException {
+        if (jpegBase64.length() > COVER_LIMIT) throw new IllegalArgumentException("Cover picture is too large");
+        put("cover:" + recipeId, "cover", new JSONObject().put("reel", reel).put("jpg", jpegBase64), false);
+    }
+
+    /** The picture saved for the recipe's current reel, or "". A changed link drops the old picture. */
+    public String cover(String recipeId) {
+        Recipe r = recipe(recipeId);
+        JSONObject o = data("cover:" + recipeId);
+        return r == null || o == null || r.reel.isEmpty() || !r.reel.equals(o.optString("reel"))
+                ? "" : o.optString("jpg");
+    }
+
+    public void removeCover(String recipeId) {
+        // The picture itself goes too, not just a mark that it is deleted.
+        if (data("cover:" + recipeId) != null) put("cover:" + recipeId, "cover", new JSONObject(), true);
+    }
+
     // ---- meal plan ----
 
     public List<PlanEntry> plan(String fromDate, String toDate) {
