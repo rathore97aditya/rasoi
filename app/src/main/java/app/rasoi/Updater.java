@@ -1,58 +1,61 @@
 package app.rasoi;
 
+import android.app.AlertDialog;
 import android.app.PendingIntent;
-import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import app.rasoi.core.Update;
 import java.io.IOException;
 import java.io.OutputStream;
 
 /**
- * Checks GitHub for a newer build and hands it to Android's installer. Android checks that the
- * new APK is signed with the same key, and asks you to confirm.
+ * Checks GitHub for a newer build, offers it in a popup, downloads it and hands it to Android's
+ * installer. Android checks the signing key and asks you to confirm.
  */
 final class Updater {
-    private static final long CHECK_EVERY = 60 * 60 * 1000L;
+    /** The updater of the open screen, so InstallReceiver can report back. */
+    static Updater current;
     /** PendingIntent.FLAG_MUTABLE: the installer has to add its answer to the intent. */
     private static final int MUTABLE = 0x02000000;
 
-    private final Context context;
-    private final SharedPreferences prefs;
+    private final MainActivity activity;
     private final Handler handler = new Handler();
-    private final Runnable changed;
 
     /** "owner/name", set when GitHub builds the app. Empty in a local build. */
     final String repo;
     final int versionCode;
     final String versionName;
 
-    /** Non-null when a newer version is published. */
-    Update available;
-    String status = "";
-    private boolean busy;
+    private Update available;
+    /** The version already offered since the app was opened, so "Later" is respected. */
+    private int offered;
+    private boolean checking;
+    private boolean downloading;
+    private boolean resumed;
+    private AlertDialog dialog;
 
-    Updater(Context context, SharedPreferences prefs, Runnable changed) {
-        this.context = context.getApplicationContext();
-        this.prefs = prefs;
-        this.changed = changed;
+    Updater(MainActivity activity) {
+        this.activity = activity;
         String r = "";
         int code = 0;
         String name = "";
         try {
-            PackageManager pm = context.getPackageManager();
-            Bundle meta = pm.getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA).metaData;
+            PackageManager pm = activity.getPackageManager();
+            Bundle meta = pm.getApplicationInfo(activity.getPackageName(), PackageManager.GET_META_DATA).metaData;
             if (meta != null && meta.getString("updateRepo") != null) r = meta.getString("updateRepo");
-            PackageInfo info = pm.getPackageInfo(context.getPackageName(), 0);
+            PackageInfo info = pm.getPackageInfo(activity.getPackageName(), 0);
             code = info.versionCode;
             name = info.versionName;
         } catch (PackageManager.NameNotFoundException e) {
-            status = "Could not read the app version";
+            name = "unknown";
         }
         repo = r;
         versionCode = code;
@@ -63,13 +66,30 @@ final class Updater {
         return !repo.isEmpty();
     }
 
-    /** Quiet unless there is news; asked = the person tapped "Check for updates". */
+    void reopened() {
+        offered = 0;
+    }
+
+    void resume() {
+        resumed = true;
+        current = this;
+        check(false);
+    }
+
+    void pause() {
+        resumed = false;
+    }
+
+    void close() {
+        if (dialog != null) dialog.dismiss();
+        if (current == this) current = null;
+    }
+
+    /** Quiet unless there is news; asked = the person tapped the version line. */
     void check(final boolean asked) {
-        if (!enabled() || busy) return;
-        long now = System.currentTimeMillis();
-        if (!asked && available == null && now - prefs.getLong("updateChecked", 0) < CHECK_EVERY) return;
-        busy = true;
-        if (asked) show("Checking...");
+        if (!enabled() || checking || downloading) return;
+        checking = true;
+        if (asked) activity.toast("Checking...");
         new Thread(new Runnable() {
             public void run() {
                 Update found = null;
@@ -83,65 +103,123 @@ final class Updater {
                 final String failed = error;
                 handler.post(new Runnable() {
                     public void run() {
-                        busy = false;
+                        checking = false;
                         if (failed != null) {
-                            if (asked) show("Could not check: " + failed);
+                            if (asked) activity.toast("Could not check: " + failed);
                             return;
                         }
-                        prefs.edit().putLong("updateChecked", System.currentTimeMillis()).apply();
                         available = update.newerThan(versionCode) ? update : null;
-                        show(available != null ? "" : asked ? "You have the latest version" : status);
+                        if (asked) {
+                            offered = 0;
+                            if (available == null) activity.toast("You have the latest version");
+                        }
+                        offer();
                     }
                 });
             }
         }).start();
     }
 
-    void install() {
+    /** Waits until the screen is free, so it never covers a half-filled form. */
+    void offer() {
         final Update update = available;
-        if (update == null || busy) return;
-        busy = true;
-        show("Downloading " + update.versionName + "...");
+        if (update == null || downloading || !resumed || offered == update.versionCode
+                || !activity.hasWindowFocus()) {
+            return;
+        }
+        offered = update.versionCode;
+        String news = update.notes.isEmpty() ? "" : "\n\nWhat's new: " + update.notes;
+        dialog = new AlertDialog.Builder(activity)
+                .setTitle("Update available")
+                .setMessage("Rasoi " + update.versionName + " (you have " + versionName + ")" + news)
+                .setPositiveButton("Update", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { install(update); }
+                })
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    private void install(final Update update) {
+        if (downloading) return;
+        downloading = true;
+
+        Ui ui = activity.ui;
+        LinearLayout body = ui.column();
+        body.setPadding(ui.dp(24), ui.dp(12), ui.dp(24), ui.dp(16));
+        final TextView text = ui.text("Downloading...", 15, Ui.TEXT);
+        final ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setIndeterminate(true);
+        body.addView(text);
+        body.addView(bar, Ui.match());
+        dialog = new AlertDialog.Builder(activity)
+                .setTitle("Updating Rasoi")
+                .setView(body)
+                .setCancelable(false)
+                .show();
+
         new Thread(new Runnable() {
             public void run() {
-                String result = "Waiting for you to confirm the install";
+                String error = null;
                 try {
-                    byte[] apk = Update.get(update.apkUrl);
+                    byte[] apk = Update.get(update.apkUrl, new Update.Progress() {
+                        public void at(final int percent) {
+                            handler.post(new Runnable() {
+                                public void run() {
+                                    bar.setIndeterminate(false);
+                                    bar.setProgress(percent);
+                                    text.setText("Downloading... " + percent + "%");
+                                }
+                            });
+                        }
+                    });
                     update.verify(apk);
                     hand(apk);
                 } catch (Exception e) {
-                    result = "Could not update: " + e.getMessage();
+                    error = e.getMessage();
                 }
-                final String text = result;
+                final String failed = error;
                 handler.post(new Runnable() {
                     public void run() {
-                        busy = false;
-                        show(text);
+                        downloading = false;
+                        if (dialog != null) dialog.dismiss();
+                        if (failed != null) failed(failed);
                     }
                 });
             }
         }).start();
     }
 
+    void failed(String why) {
+        final Update update = available;
+        if (!resumed || update == null) {
+            activity.toast("Could not update: " + why);
+            return;
+        }
+        dialog = new AlertDialog.Builder(activity)
+                .setTitle("Update did not finish")
+                .setMessage(why)
+                .setPositiveButton("Try again", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { install(update); }
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
     private void hand(byte[] apk) throws IOException {
-        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller installer = activity.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        params.setAppPackageName(context.getPackageName());
+        params.setAppPackageName(activity.getPackageName());
         int id = installer.createSession(params);
         try (PackageInstaller.Session session = installer.openSession(id)) {
             try (OutputStream out = session.openWrite("rasoi.apk", 0, apk.length)) {
                 out.write(apk);
                 session.fsync(out);
             }
-            Intent result = new Intent(context, InstallReceiver.class);
-            session.commit(PendingIntent.getBroadcast(context, id, result,
+            Intent result = new Intent(activity.getApplicationContext(), InstallReceiver.class);
+            session.commit(PendingIntent.getBroadcast(activity.getApplicationContext(), id, result,
                     PendingIntent.FLAG_UPDATE_CURRENT | MUTABLE).getIntentSender());
         }
-    }
-
-    void show(String s) {
-        status = s;
-        changed.run();
     }
 }

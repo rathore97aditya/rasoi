@@ -13,8 +13,9 @@ shows **Update available** when there is a newer version.
 ## How an update reaches the phone
 1. A push to `main` runs `.github/workflows/release.yml`: tests, build, sign, publish.
 2. The release holds `rasoi.apk` and `version.json` (version number and SHA-256).
-3. The app reads `version.json`, compares version numbers, downloads, checks the hash and hands
-   the APK to Android, which also checks the signing key and asks you to confirm.
+3. When opened, and every 5 minutes while open, the app reads `version.json` and compares version
+   numbers. A newer one is offered in a popup: it downloads, checks the hash and hands the APK to
+   Android, which also checks the signing key and asks you to confirm.
 
 ## Publishing from your own copy
 Add a repository secret `KEYSTORE_BASE64` with your signing key, base64 encoded, and change the

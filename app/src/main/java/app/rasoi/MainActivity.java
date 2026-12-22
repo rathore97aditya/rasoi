@@ -57,6 +57,17 @@ public class MainActivity extends Activity {
     private boolean unsynced;
     private Runnable onSyncStatus;
 
+    private static final long EVERY = 5 * 60 * 1000L;
+
+    /** While the app is on screen: pick up the other phone's changes and new versions. */
+    private final Runnable periodic = new Runnable() {
+        public void run() {
+            sync(false);
+            updater.check(false);
+            handler.postDelayed(this, EVERY);
+        }
+    };
+
     private final Runnable delayedSync = new Runnable() {
         public void run() { sync(false); }
     };
@@ -74,11 +85,7 @@ public class MainActivity extends Activity {
         }
         file = new File(getFilesDir(), "rasoi.json");
         loadData();
-        updater = new Updater(this, prefs, new Runnable() {
-            public void run() {
-                if (!isDestroyed() && scroll != null) redraw();
-            }
-        });
+        updater = new Updater(this);
         build();
         showLastCrash();
     }
@@ -91,19 +98,41 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        updater.reopened();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         sync(false);
-        updater.check(false);
+        updater.resume();
+        handler.postDelayed(periodic, EVERY);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        handler.removeCallbacks(periodic);
+        updater.pause();
         if (unsynced) {
             handler.removeCallbacks(delayedSync);
             sync(false);
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        updater.close();
+        super.onDestroy();
+    }
+
+    /** A dialog was closed, so a waiting update may be offered now. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && updater != null) updater.offer();
     }
 
     /** Folding and unfolding lands here: redraw for the new width. */
@@ -318,7 +347,6 @@ public class MainActivity extends Activity {
         page.setPadding(side, ui.dp(8), side, ui.dp(24));
         // Focus sits on the page, so the keyboard does not pop up by itself.
         page.setFocusableInTouchMode(true);
-        updateBanner(page);
         switch (tab) {
             case 0: new WeekScreen(this).draw(page); break;
             case 1: new GroceryScreen(this).draw(page); break;
@@ -328,18 +356,6 @@ public class MainActivity extends Activity {
         }
         scroll.removeAllViews();
         scroll.addView(page);
-    }
-
-    /** Shown on every tab while a newer version waits. */
-    private void updateBanner(LinearLayout page) {
-        if (updater.available == null) return;
-        String text = "Update available: " + updater.available.versionName + "  ·  Tap to install"
-                + (updater.status.isEmpty() ? "" : "\n" + updater.status);
-        LinearLayout.LayoutParams p = Ui.match();
-        p.setMargins(0, 0, 0, ui.dp(8));
-        page.addView(ui.button(text, true, new View.OnClickListener() {
-            public void onClick(View v) { updater.install(); }
-        }), p);
     }
 
     /** The arrows and date range at the top of the Week and Grocery tabs. */

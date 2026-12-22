@@ -5,7 +5,7 @@
 2. Allow installs from the browser when Android asks.
 3. If Samsung blocks it: Settings > Security and privacy > Auto Blocker > off.
 
-Later versions: the app shows "Update available". Tap it. The first time, allow Rasoi to install
+Later versions: an "Update available" popup appears. Tap Update. The first time, allow Rasoi to install
 apps. Auto Blocker has to be off while you update.
 
 The app works fully without sync.
@@ -28,5 +28,6 @@ between the two of you. Do not share the sheet itself: keep General access on **
 If you edit the script later: Deploy > Manage deployments > edit > Version: New version.
 
 ## When does it sync?
-When you open the app, a few seconds after a change, and when you tap the button.
+When you open the app, every 5 minutes while it is open, a few seconds after a change, and when
+you tap the button.
 There is no background sync, so open the app to pick up the other person's changes.

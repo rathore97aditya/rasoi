@@ -23,6 +23,13 @@
         <receiver
             android:name="app.rasoi.InstallReceiver"
             android:exported="false" />
+        <receiver
+            android:name="app.rasoi.UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- GitHub's build fills this in with the repository that publishes updates. -->
         <meta-data
             android:name="updateRepo"

@@ -74,7 +74,10 @@ jobs:
             || { echo "::error::Signed with a different key than the app on the phones"; exit 1; }
           cp "$apk" rasoi.apk
           sha=$(sha256sum rasoi.apk | cut -d' ' -f1)
-          printf '{"versionCode":%s,"versionName":"%s","apkUrl":"https://github.com/%s/releases/download/v%s/rasoi.apk","sha256":"%s"}\n' \
-            "$CODE" "$NAME" "$GITHUB_REPOSITORY" "$NAME" "$sha" > version.json
+          # "notes" is shown in the app's update popup: the commit's first line.
+          jq -n --argjson code "$CODE" --arg name "$NAME" --arg sha "$sha" \
+            --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$NAME/rasoi.apk" \
+            --arg notes "$(git log -1 --pretty=%s)" \
+            '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, notes: $notes}' > version.json
           gh release create "v$NAME" rasoi.apk version.json --title "Rasoi $NAME" \
             --notes "$(git log -1 --pretty=%s)" --target "$GITHUB_SHA" --latest

@@ -64,19 +64,14 @@ final class SyncScreen {
             }
         }), Ui.match());
 
-        page.addView(ui.heading("App version " + app.updater.versionName));
-        if (!app.updater.enabled()) {
-            page.addView(ui.text("This build was made by hand and does not check for updates.", 13, Ui.MUTED));
-        } else {
-            page.addView(ui.button("Check for updates", false, new View.OnClickListener() {
-                public void onClick(View v) { app.updater.check(true); }
-            }), Ui.match());
-            if (!app.updater.status.isEmpty()) {
-                TextView update = ui.text(app.updater.status, 14, Ui.TEXT);
-                update.setPadding(0, ui.dp(8), 0, 0);
-                page.addView(update);
-            }
-        }
+        TextView version = ui.text("Version " + app.updater.versionName + (app.updater.enabled()
+                ? "  ·  Updates are offered automatically. Tap to check now." : "  ·  Hand build, no updates."),
+                13, Ui.MUTED);
+        version.setPadding(0, ui.dp(24), 0, ui.dp(12));
+        version.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { app.updater.check(true); }
+        });
+        page.addView(version, Ui.match());
 
         app.onSyncStatus(new Runnable() {
             public void run() { status.setText(app.prefs.getString("status", "")); }

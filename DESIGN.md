@@ -67,7 +67,8 @@ sync, so edits typed into them are lost. Having Claude suggest a week back into 
 
 ## Updates
 GitHub Actions is the build server: push to `main`, and it tests, builds, signs and publishes a
-release. The app is the consumer that polls `version.json` (at most hourly, when opened). Think of
+release. The app is the consumer that polls `version.json` when opened and every 5 minutes while open,
+the same timer that syncs with the sheet (like a `@Scheduled(fixedDelay)` that stops in the background). Think of
 a CI pipeline publishing an artifact with a checksum, and a client that only moves forward.
 
 ## Building it yourself

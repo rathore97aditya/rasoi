@@ -16,14 +16,17 @@ public final class Update {
     public final String versionName;
     public final String apkUrl;
     public final String sha256;
+    /** One line on what changed; may be empty. */
+    public final String notes;
 
     private static final int MAX_BYTES = 50 * 1024 * 1024;
 
-    private Update(int versionCode, String versionName, String apkUrl, String sha256) {
+    private Update(int versionCode, String versionName, String apkUrl, String sha256, String notes) {
         this.versionCode = versionCode;
         this.versionName = versionName;
         this.apkUrl = apkUrl;
         this.sha256 = sha256;
+        this.notes = notes;
     }
 
     /** repo is "owner/name". */
@@ -38,7 +41,7 @@ public final class Update {
         if (!url.startsWith("https://github.com/" + repo + "/releases/download/") || url.contains("..")) {
             throw new IOException("Update points somewhere unexpected");
         }
-        return new Update(o.getInt("versionCode"), o.getString("versionName"), url, o.getString("sha256"));
+        return new Update(o.getInt("versionCode"), o.getString("versionName"), url, o.getString("sha256"), o.optString("notes"));
     }
 
     public boolean newerThan(int installed) {
@@ -65,6 +68,14 @@ public final class Update {
 
     /** GitHub redirects downloads to its file host; both ends are https, so this follows along. */
     public static byte[] get(String url) throws IOException {
+        return get(url, null);
+    }
+
+    public interface Progress {
+        void at(int percent);
+    }
+
+    public static byte[] get(String url, Progress progress) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(20000);
         c.setReadTimeout(60000);
@@ -76,9 +87,12 @@ public final class Update {
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream buf = new ByteArrayOutputStream();
                 byte[] chunk = new byte[16384];
+                int length = c.getContentLength(), last = -1;
                 for (int n; (n = in.read(chunk)) > 0; ) {
                     buf.write(chunk, 0, n);
                     if (buf.size() > MAX_BYTES) throw new IOException("Download is too large");
+                    int percent = length > 0 ? (int) Math.min(100, buf.size() * 100L / length) : -1;
+                    if (progress != null && percent > last) progress.at(last = percent);
                 }
                 return buf.toByteArray();
             }

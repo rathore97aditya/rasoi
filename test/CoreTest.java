@@ -114,6 +114,8 @@ public class CoreTest {
         String good = "{\"versionCode\":105,\"versionName\":\"0.3.5\",\"apkUrl\":\"https://github.com/someone/rasoi/releases/download/v0.3.5/rasoi.apk\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\"}";
         Update u = Update.parse(repo, good);
         check(u.newerThan(104) && !u.newerThan(105) && !u.newerThan(106), "only forwards");
+        check(u.notes.isEmpty(), "notes optional");
+        check(Update.parse(repo, good.replace("{\"versionCode", "{\"notes\":\"New popup\",\"versionCode")).notes.equals("New popup"), "notes");
         u.verify("abc".getBytes("UTF-8"));
         boolean refused = false;
         try { u.verify("abd".getBytes("UTF-8")); } catch (java.io.IOException e) { refused = true; }
