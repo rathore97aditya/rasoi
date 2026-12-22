@@ -33,7 +33,8 @@ public final class Photos {
             {"mustard seeds", "Mustard seed"}, {"peas", "Pea"}, {"eggs", "Egg as food"}, {"corn", "Sweet corn"},
             {"mint", "Mentha"}, {"methi", "Fenugreek"}, {"soya chunks", "Textured vegetable protein"},
             {"idli batter", "Idli"}, {"curry leaves", "Curry tree"}, {"orange", "Orange (fruit)"},
-            {"masoor dal", "Lentil"}, {"urad dal", "Vigna mungo"}, {"cream", "Cream"}};
+            {"masoor dal", "Lentil"}, {"urad dal", "Vigna mungo"}, {"cream", "Cream"},
+            {"salad", "Salad"}, {"fruit", "Fruit"}};
 
     /**
      * One picture per starting dish, each chosen by looking at it. All are free-licence files on
@@ -185,7 +186,7 @@ public final class Photos {
             {"🥬", "spinach", "palak", "cabbage", "methi"}, {"🌿", "coriander", "mint", "curry leaf", "curry leave"},
             {"🥦", "cauliflower", "gobi", "broccoli"}, {"🫛", "peas", "pea", "bean"}, {"🌽", "corn"},
             {"🍆", "brinjal", "eggplant"}, {"🍄", "mushroom"}, {"🍋", "lemon", "lime"}, {"🍌", "banana"},
-            {"🍎", "apple"}, {"🥭", "mango"}, {"🍊", "orange"}, {"🍇", "grape"}, {"🍉", "watermelon"},
+            {"🍎", "apple", "fruit"}, {"🥗", "salad"}, {"🥭", "mango"}, {"🍊", "orange"}, {"🍇", "grape"}, {"🍉", "watermelon"},
             {"🥥", "coconut"}, {"🥜", "peanut"}, {"🥛", "milk", "curd", "yogurt", "dahi", "lassi"},
             {"🧀", "cheese", "paneer", "tofu"}, {"🧈", "butter", "ghee"}, {"🍞", "bread"}, {"🥚", "egg"},
             {"🍝", "pasta", "noodle", "macaroni", "spaghetti"}, {"🍯", "honey", "jaggery"}, {"🧂", "salt", "sugar"},

@@ -53,11 +53,39 @@ public final class Seed {
                 "1 cup rice\n300 g curd\n100 ml milk\n1 tsp mustard seeds\n10 curry leaves\n1 green chilli\n1 tbsp oil\nsalt",
                 "Mash soft rice with curd and milk and pour the tempering over it.");
 
+        addSides(store);
+
         for (String basic : new String[] {"salt", "oil", "turmeric powder", "chilli powder",
                 "cumin seeds", "mustard seeds"}) {
             store.seed("seed-pantry-" + basic.replace(' ', '-'), "pantry",
                     Store.encode(new Ingredient(basic, 0, "")));
         }
+    }
+
+    /** The everyday sides offered with a meal. */
+    public static final String[] QUICK_SIDES = {"Curd", "Salad", "Fruit"};
+
+    /**
+     * Adds the everyday sides, also to data made before they existed. One that was deleted stays
+     * deleted, and a recipe of the same name is left as the only one.
+     */
+    public static void addSides(Store store) throws JSONException {
+        side(store, "side-curd", QUICK_SIDES[0], "200 g curd", "Set out a bowl of curd.");
+        side(store, "side-salad", QUICK_SIDES[1], "1 cucumber\n1 tomato\n1 onion\n0.5 lemon",
+                "Slice, then add salt and lemon.");
+        side(store, "side-fruit", QUICK_SIDES[2], "", "Whatever fruit is at home.");
+    }
+
+    private static void side(Store store, String id, String name, String ingredients, String method)
+            throws JSONException {
+        for (Recipe r : store.recipes()) if (r.name.trim().equalsIgnoreCase(name)) return;
+        Recipe r = new Recipe();
+        r.name = name;
+        r.meals = "BLD";
+        r.ingredients = IngredientParser.parseAll(ingredients);
+        r.method = method;
+        r.side = true;
+        store.seed("seed-" + id, "recipe", Store.encode(r));
     }
 
     private static void recipe(Store store, String id, String name, String meals, String ingredients,

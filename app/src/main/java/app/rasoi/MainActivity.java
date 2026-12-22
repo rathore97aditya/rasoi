@@ -337,6 +337,8 @@ public class MainActivity extends Activity {
         if (file.exists()) {
             try {
                 store.load(read(file));
+                Seed.addSides(store);
+                save();
                 return;
             } catch (Exception e) {
                 // Keep the unreadable file for recovery instead of writing over it.

@@ -6,6 +6,10 @@ apk=app/build/outputs/apk/debug/app-debug.apk
 image='system-images;android-34;google_apis;x86_64'
 sdk=$ANDROID_HOME
 tools=$sdk/cmdline-tools/latest/bin
+# The tool that makes the virtual phone and the emulator must agree on where it lives.
+export ANDROID_AVD_HOME=$HOME/.android/avd
+mkdir -p "$ANDROID_AVD_HOME"
+trap 'tail -40 /tmp/emulator.log || true' EXIT
 
 yes | $tools/sdkmanager --licenses > /dev/null || true
 $tools/sdkmanager --install emulator platform-tools "$image" > /dev/null

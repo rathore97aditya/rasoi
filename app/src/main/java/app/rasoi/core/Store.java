@@ -214,6 +214,7 @@ public final class Store {
             p.recipeId = r.data.optString("recipeId");
             p.title = r.data.optString("title");
             p.servings = Math.max(1, r.data.optInt("servings", 2));
+            p.side = r.data.optBoolean("side");
             out.add(p);
         }
         return out;
@@ -221,8 +222,10 @@ public final class Store {
 
     public void savePlan(PlanEntry p) throws JSONException {
         if (p.id == null) p.id = newId();
-        put(p.id, "plan", new JSONObject().put("date", p.date).put("meal", p.meal)
-                .put("recipeId", p.recipeId).put("title", p.title).put("servings", p.servings), false);
+        JSONObject data = new JSONObject().put("date", p.date).put("meal", p.meal)
+                .put("recipeId", p.recipeId).put("title", p.title).put("servings", p.servings);
+        if (p.side) data.put("side", true);
+        put(p.id, "plan", data, false);
     }
 
     /** Fills only the empty meal slots of the target week. Returns dishes added. */
