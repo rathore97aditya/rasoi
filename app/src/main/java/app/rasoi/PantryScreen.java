@@ -60,7 +60,7 @@ final class PantryScreen {
         way(ways, "Speak", new View.OnClickListener() {
             public void onClick(View v) { app.scan.speak(); }
         });
-        way(ways, "Screenshot", new View.OnClickListener() {
+        way(ways, "Screenshot or PDF", new View.OnClickListener() {
             public void onClick(View v) { app.scan.pick(); }
         });
         if (ScanFlow.canTakePhoto()) {
@@ -69,8 +69,8 @@ final class PantryScreen {
             });
         }
         page.addView(ways, Ui.match());
-        page.addView(ui.text("You can also share order screenshots from Blinkit, Zepto or Amazon straight "
-                + "to Rasoi.", 13, Ui.MUTED));
+        page.addView(ui.text("You can also share order screenshots or invoice PDFs from Blinkit, Zepto or "
+                + "Amazon straight to Rasoi.", 13, Ui.MUTED));
 
         page.addView(ui.heading("At home"));
         page.addView(ui.text("Amounts here are taken off the grocery list, and \"Cooked it\" uses them up. "

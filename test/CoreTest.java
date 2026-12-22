@@ -238,7 +238,18 @@ public class CoreTest {
         List<List<Ingredient>> two = new java.util.ArrayList<List<Ingredient>>();
         two.add(IngredientParser.parseAll("1 kg onion\n200 g paneer"));
         two.add(IngredientParser.parseAll("200 g paneer\n2 kg potato"));
-        check(show(Shopping.combine(two)).equals("1 kg onion; 200 g paneer; 2 kg potato"), "overlap " + show(Shopping.combine(two)));
+        List<List<Ingredient>> none = new java.util.ArrayList<List<Ingredient>>();
+        check(show(Shopping.combine(two, none)).equals("1 kg onion; 200 g paneer; 2 kg potato"), "overlap");
+        check(show(Shopping.combine(none, two)).equals("1 kg onion; 400 g paneer; 2 kg potato"), "two invoices add up");
+
+        // an invoice has codes, tax and discount columns around the quantity
+        String invoice = show(Shopping.fromText(java.util.Arrays.asList(
+                "Tax Invoice", "Sr  Item  HSN  Qty  Rate  Disc  Taxable  CGST%  SGST%  Total",
+                "1  Onion (Pyaz) 1 kg  07031010  2  39.00  0.00  78.00  0.00  0.00  78.00",
+                "2  Tata Salt 1 kg  25010020  1  28.00  0.00  28.00  2.50  0.70  29.40",
+                "3  Amul Toned Milk 500 ml  04012000  3  28.00  0.00  84.00  2.50%  2.10  88.20",
+                "4  Coriander 100 g  07099990  1  15.00  2.50  12.50  12.50  12.50"), known));
+        check(invoice.equals("2 kg onion; 1 kg salt; 1500 ml milk; 100 g coriander"), "invoice: " + invoice);
 
         // into the pantry: top up, convert, new row, staple untouched
         s.savePantry("r", IngredientParser.parse("2 kg rice"));

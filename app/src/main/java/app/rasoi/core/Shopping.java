@@ -197,9 +197,7 @@ public final class Shopping {
             "(?i)(?:(?<![\\w.])[x×]\\s*(\\d{1,2})(?![\\d.])|(?<![\\d.])(\\d{1,2})\\s*[x×](?![a-z])|\\bqty\\s*[:.-]?\\s*(\\d{1,2})\\b)");
     private static final Pattern PIECES = Pattern.compile(
             "(?i)(?:\\bpack of (\\d{1,2})\\b|(?<![\\d.])(\\d{1,2})\\s*(?:pcs?|pieces?|units?|nos?)\\b)");
-    /** A bill's last columns: quantity, rate, amount. */
-    private static final Pattern COLUMNS = Pattern.compile(
-            "\\s(\\d{1,3}(?:\\.\\d{1,3})?)\\s+\\d+\\.\\d{2}\\s+\\d+\\.\\d{2}\\s*$");
+    private static final Pattern PLAIN_NUMBER = Pattern.compile("(?<![\\w.])\\d+(?:\\.\\d+)?(?![\\w.%])");
 
     /**
      * Picks out groceries Rasoi knows by name. The size and count are taken from the same line or
@@ -235,17 +233,43 @@ public final class Shopping {
         int count = 0;
         Matcher times = TIMES.matcher(around);
         if (times.find()) count = Integer.parseInt(first(times));
-        Matcher columns = COLUMNS.matcher(row);
-        if (columns.find()) {
-            double q = Double.parseDouble(columns.group(1));
-            if (q != Math.rint(q)) return new Ingredient(name, q, "kg"); // weighed at the counter
-            if (size == 0) return new Ingredient(name, q, "");
-            count = (int) q;
+        double column = quantityColumn(row);
+        if (column > 0) {
+            if (column != Math.rint(column)) return new Ingredient(name, column, "kg"); // weighed at the counter
+            if (size == 0) return new Ingredient(name, column, "");
+            count = (int) column;
         }
         if (size > 0) return new Ingredient(name, size * Math.max(1, count), unit);
         Matcher pieces = PIECES.matcher(around);
         double each = pieces.find() ? Integer.parseInt(first(pieces)) : 1;
         return new Ingredient(name, each * Math.max(1, count), "");
+    }
+
+    /**
+     * The quantity in a row of a bill or invoice, or 0. Those rows also hold codes, tax and
+     * discounts, so a number only counts as the quantity when quantity x rate gives a later amount.
+     */
+    private static double quantityColumn(String row) {
+        List<String> numbers = new ArrayList<String>();
+        Matcher m = PLAIN_NUMBER.matcher(SIZE.matcher(row).replaceAll(" "));
+        while (m.find()) numbers.add(m.group());
+        double one = 0;
+        for (int i = 0; i + 2 < numbers.size(); i++) {
+            double q = Double.parseDouble(numbers.get(i));
+            boolean weighed = numbers.get(i).matches("\\d+\\.\\d{3}");
+            if (q <= 0 || q > 50 || (q != Math.rint(q) && !weighed)) continue;
+            for (int j = i + 1; j + 1 < numbers.size(); j++) {
+                if (!numbers.get(j).contains(".")) continue;
+                double amount = q * Double.parseDouble(numbers.get(j));
+                for (int k = j + 1; k < numbers.size(); k++) {
+                    if (!numbers.get(k).contains(".") || amount <= 0) continue;
+                    if (Math.abs(amount - Double.parseDouble(numbers.get(k))) > Math.max(0.05, amount * 0.005)) continue;
+                    if (q != 1) return q;
+                    one = 1;
+                }
+            }
+        }
+        return one;
     }
 
     private static String first(Matcher m) {
@@ -254,13 +278,13 @@ public final class Shopping {
     }
 
     /**
-     * Joins what was read from several pictures. Long orders take overlapping screenshots, so a
-     * line already seen in an earlier picture is not counted again.
+     * Joins what was read. Long orders take overlapping screenshots, so a line already seen in an
+     * earlier screenshot is not counted again. PDF invoices never overlap, so they are all added.
      */
-    public static List<Ingredient> combine(List<List<Ingredient>> pictures) {
+    public static List<Ingredient> combine(List<List<Ingredient>> screenshots, List<List<Ingredient>> documents) {
         List<Ingredient> out = new ArrayList<Ingredient>();
         List<String> seen = new ArrayList<String>();
-        for (List<Ingredient> picture : pictures) {
+        for (List<Ingredient> picture : screenshots) {
             List<String> mine = new ArrayList<String>();
             for (Ingredient i : picture) {
                 String line = i.name + "|" + i.qty + "|" + i.unit;
@@ -270,6 +294,7 @@ public final class Shopping {
             }
             seen.addAll(mine);
         }
+        for (List<Ingredient> document : documents) for (Ingredient i : document) add(out, i);
         return out;
     }
 

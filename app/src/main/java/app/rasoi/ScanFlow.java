@@ -10,11 +10,14 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.pdf.PdfRenderer;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
 import android.text.InputType;
@@ -31,10 +34,15 @@ import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Names;
 import app.rasoi.core.Shopping;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Getting bought groceries into the pantry: from pictures (shared, picked or taken), by voice or
@@ -58,9 +66,10 @@ final class ScanFlow {
     // ---- where pictures and words come from ----
 
     void pick() {
-        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"image/*", "application/pdf"})
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-        start(i, PICK, "No app can pick pictures");
+        start(i, PICK, "No app can pick files");
     }
 
     /** Needs no permission from Android 10 on. */
@@ -136,7 +145,7 @@ final class ScanFlow {
         }
     }
 
-    /** Pictures shared to Rasoi from another app, such as an order screenshot. */
+    /** Order screenshots or invoice PDFs shared to Rasoi from another app. */
     @SuppressWarnings("deprecation")
     void onShared(Intent intent) {
         List<Uri> uris = new ArrayList<Uri>();
@@ -157,11 +166,17 @@ final class ScanFlow {
         // Only pictures another app handed over properly, never a path into our own files.
         for (Uri u : all) if (u != null && "content".equals(u.getScheme()) && uris.size() < MAX_PICTURES) uris.add(u);
         if (uris.isEmpty()) return;
-        String count = uris.size() == 1 ? "1 picture" : uris.size() + " pictures";
+        boolean pdf = false;
+        for (Uri u : uris) pdf |= "application/pdf".equals(app.getContentResolver().getType(u));
+        String count = uris.size() == 1 ? (pdf ? "1 PDF" : "1 picture") : uris.size() + " files";
+        String warning = pdf
+                ? "An invoice usually shows your name, address and phone number, and all of it goes to "
+                        + "Google, which can use it to improve its products on the free tier."
+                : "The picture goes to Google, which can use it to improve its products on the free tier, "
+                        + "so crop out your address.";
         new AlertDialog.Builder(app).setTitle("Read " + count)
-                .setMessage("This phone: the picture stays here. It only finds groceries Rasoi knows by name "
-                        + "and makes more mistakes.\n\nGemini: reads more layouts. The picture goes to Google, "
-                        + "which can use it to improve its products on the free tier, so crop out your address.")
+                .setMessage("This phone: nothing is sent anywhere. It only finds groceries Rasoi knows by "
+                        + "name and makes more mistakes.\n\nGemini: reads more layouts. " + warning)
                 .setPositiveButton("Gemini", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { withGemini(uris); }
                 })
@@ -194,31 +209,42 @@ final class ScanFlow {
         new Thread(new Runnable() {
             public void run() {
                 try {
-                    final List<Bitmap> pictures = new ArrayList<Bitmap>();
-                    for (Uri u : uris) pictures.add(load(u));
+                    final Pages pages = load(uris);
                     handler.post(new Runnable() {
-                        public void run() { recognise(pictures, wait, mine); }
+                        public void run() { recognise(pages, wait, mine); }
                     });
                 } catch (final Exception e) {
                     handler.post(new Runnable() {
-                        public void run() { finish(wait, mine, null, e.getMessage()); }
+                        public void run() { finish(wait, mine, null, e.getMessage(), false); }
                     });
                 }
             }
         }).start();
     }
 
-    private void recognise(List<Bitmap> pictures, final AlertDialog wait, final int mine) {
-        PhoneReader.read(pictures, new PhoneReader.Done() {
+    private void recognise(final Pages pages, final AlertDialog wait, final int mine) {
+        PhoneReader.read(pages.pictures, new PhoneReader.Done() {
             public void read(List<List<String>> rowsPerPicture) {
                 List<String> known = Shopping.known(app.store);
-                List<List<Ingredient>> found = new ArrayList<List<Ingredient>>();
-                for (List<String> rows : rowsPerPicture) found.add(Shopping.fromText(rows, known));
-                finish(wait, mine, Shopping.combine(found), null);
+                List<List<Ingredient>> screenshots = new ArrayList<List<Ingredient>>();
+                // The pages of one PDF are read as one long bill.
+                Map<Integer, List<String>> documents = new LinkedHashMap<Integer, List<String>>();
+                for (int i = 0; i < rowsPerPicture.size(); i++) {
+                    int document = pages.document.get(i);
+                    if (document < 0) {
+                        screenshots.add(Shopping.fromText(rowsPerPicture.get(i), known));
+                        continue;
+                    }
+                    if (!documents.containsKey(document)) documents.put(document, new ArrayList<String>());
+                    documents.get(document).addAll(rowsPerPicture.get(i));
+                }
+                List<List<Ingredient>> invoices = new ArrayList<List<Ingredient>>();
+                for (List<String> rows : documents.values()) invoices.add(Shopping.fromText(rows, known));
+                finish(wait, mine, Shopping.combine(screenshots, invoices), null, pages.cut);
             }
 
             public void failed(String why) {
-                finish(wait, mine, null, why);
+                finish(wait, mine, null, why, false);
             }
         });
     }
@@ -238,11 +264,14 @@ final class ScanFlow {
             public void run() {
                 List<Ingredient> found = null;
                 String error = null;
+                boolean cut = false;
                 try {
                     List<String> jpegs = new ArrayList<String>();
-                    for (Uri u : uris) {
+                    Pages pages = load(uris);
+                    cut = pages.cut;
+                    for (Bitmap picture : pages.pictures) {
                         ByteArrayOutputStream out = new ByteArrayOutputStream();
-                        load(u).compress(Bitmap.CompressFormat.JPEG, 85, out);
+                        picture.compress(Bitmap.CompressFormat.JPEG, 85, out);
                         jpegs.add(Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
                     }
                     found = GeminiClient.read(GeminiClient.BASE, key, jpegs, known);
@@ -251,29 +280,113 @@ final class ScanFlow {
                 }
                 final List<Ingredient> items = found;
                 final String failed = error;
+                final boolean some = cut;
                 handler.post(new Runnable() {
-                    public void run() { finish(wait, mine, items, failed); }
+                    public void run() { finish(wait, mine, items, failed, some); }
                 });
             }
         }).start();
     }
 
-    private void finish(AlertDialog wait, int mine, List<Ingredient> found, String error) {
+    private void finish(AlertDialog wait, int mine, List<Ingredient> found, String error, boolean cut) {
         if (app.isDestroyed()) return;
         wait.dismiss();
         removePhoto();
         if (mine != reading) return;
         if (error != null) {
-            app.message("Could not read the picture", error);
+            app.message("Could not read it", error);
         } else if (found == null || found.isEmpty()) {
             app.message("No groceries found", "Try the other reader, or type them in on the Pantry tab.");
         } else {
-            review(found, "Untick or correct anything that is wrong.");
+            review(found, (cut ? "Only the first " + MAX_PICTURES + " pages were read. " : "")
+                    + "Untick or correct anything that is wrong.");
+        }
+    }
+
+    /** Pictures ready to read. A PDF gives one per page. */
+    private static final class Pages {
+        final List<Bitmap> pictures = new ArrayList<Bitmap>();
+        /** Which PDF each picture is a page of, or -1 for a picture. */
+        final List<Integer> document = new ArrayList<Integer>();
+        boolean cut;
+    }
+
+    private Pages load(List<Uri> uris) throws Exception {
+        Pages out = new Pages();
+        for (int n = 0; n < uris.size(); n++) {
+            if (out.pictures.size() >= MAX_PICTURES) {
+                out.cut = true;
+                break;
+            }
+            if (isPdf(uris.get(n))) {
+                render(uris.get(n), n, out);
+            } else {
+                out.pictures.add(picture(uris.get(n)));
+                out.document.add(-1);
+            }
+        }
+        return out;
+    }
+
+    private boolean isPdf(Uri uri) throws IOException {
+        try (InputStream in = app.getContentResolver().openInputStream(uri)) {
+            byte[] start = new byte[4];
+            return in != null && in.read(start) == 4 && "%PDF".equals(new String(start, "US-ASCII"));
+        }
+    }
+
+    /** Draws PDF pages with Android's own renderer; the copy it needs is deleted straight after. */
+    private void render(Uri uri, int document, Pages out) throws Exception {
+        File copy = File.createTempFile("bill", ".pdf", app.getCacheDir());
+        try {
+            try (InputStream in = app.getContentResolver().openInputStream(uri);
+                 OutputStream to = new FileOutputStream(copy)) {
+                byte[] chunk = new byte[16384];
+                long total = 0;
+                for (int n; (n = in.read(chunk)) > 0; ) {
+                    to.write(chunk, 0, n);
+                    total += n;
+                    if (total > 20000000L) throw new IOException("That PDF is too large");
+                }
+            }
+            ParcelFileDescriptor file = ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY);
+            PdfRenderer pdf;
+            try {
+                pdf = new PdfRenderer(file);
+            } catch (SecurityException e) {
+                file.close();
+                throw new IOException("This PDF is locked with a password. Take screenshots of it instead.");
+            } catch (IOException e) {
+                file.close();
+                throw new IOException("This PDF could not be opened");
+            }
+            try {
+                for (int i = 0; i < pdf.getPageCount(); i++) {
+                    if (out.pictures.size() >= MAX_PICTURES) {
+                        out.cut = true;
+                        break;
+                    }
+                    PdfRenderer.Page page = pdf.openPage(i);
+                    // About 1600 pixels wide keeps small invoice print readable.
+                    float scale = Math.min(1600f / page.getWidth(), 2400f / page.getHeight());
+                    Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(page.getWidth() * scale)),
+                            Math.max(1, Math.round(page.getHeight() * scale)), Bitmap.Config.ARGB_8888);
+                    b.eraseColor(Color.WHITE); // pages have no background of their own
+                    page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    page.close();
+                    out.pictures.add(b);
+                    out.document.add(document);
+                }
+            } finally {
+                pdf.close(); // closes the file too
+            }
+        } finally {
+            copy.delete();
         }
     }
 
     /** A picture at a size that is quick to read, the right way up. */
-    private Bitmap load(Uri uri) throws Exception {
+    private Bitmap picture(Uri uri) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         try (InputStream in = app.getContentResolver().openInputStream(uri)) {
