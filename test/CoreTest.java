@@ -766,7 +766,45 @@ public class CoreTest {
         check(line(a, week, "atta|g").need == 500 && a.pantry().isEmpty(), "synced untick");
     }
 
+    static void household() throws Exception {
+        String week = "2026-12-21";
+        Store s = new Store();
+        String dal = recipeOf(s, "200 g dal");
+        PlanEntry dinner = meal(s, week, dal, 2);
+        check(Household.people(s).isEmpty() && line(s, week, "dal|g").need == 200, "no names, as before");
+        Household.setNames(s, "A", "");
+        check(Household.people(s).isEmpty(), "one name is not a household");
+        Household.setNames(s, "A", "B");
+        List<Household.Person> two = Household.people(s);
+        check(two.size() == 2 && line(s, week, "dal|g").need == 200, "regular portions match two servings");
+        Household.setPortion(s, two.get(0).id, dal, 1.5);
+        check(line(s, week, "dal|g").need == 250, "bigger portion " + line(s, week, "dal|g").need);
+        Household.setEaters(s, week, "L", two.get(1).id);
+        check(line(s, week, "dal|g").need == 100, "only the second eats");
+        Household.setEaters(s, week, "L", two.get(0).id);
+        check(line(s, week, "dal|g").need == 150, "only the first eats");
+        Household.setEaters(s, week, "L", Household.NOBODY);
+        check(line(s, week, "dal|g") == null, "eating out, nothing to buy");
+        s.savePantry("d", IngredientParser.parse("1 kg dal"));
+        Cooking.cook(s, dinner);
+        check(!Cooking.isCooked(s, dinner.id) && stock(s, "dal").ingredient.qty == 1, "nothing to cook");
+        Household.setEaters(s, week, "L", "");
+        Cooking.cook(s, dinner);
+        check(stock(s, "dal").ingredient.qty == 0.75, "cooked both portions " + stock(s, "dal").ingredient.qty);
+        check(Household.sizeName(0.75).equals("small") && Household.sizeName(1).equals("regular"), "size names");
+
+        Store g = new Store();
+        Household.setNames(g, "A", "B");
+        meal(g, week, recipeOf(g, "200 g dal"), 6);
+        check(line(g, week, "dal|g").need == 600, "guests: the chosen servings win");
+
+        Store b = new Store();
+        b.merge(s.toArray());
+        check(Household.people(b).size() == 2 && Household.portion(b, two.get(0).id, dal) == 1.5, "synced");
+    }
+
     public static void main(String[] args) throws Exception {
+        household();
         basket();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");

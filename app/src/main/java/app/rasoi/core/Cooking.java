@@ -42,7 +42,8 @@ public final class Cooking {
         if (isCooked(store, meal.id)) return result;
         Recipe recipe = store.recipe(meal.recipeId);
         if (recipe == null) return result;
-        double factor = (double) meal.servings / recipe.servings;
+        double factor = Household.factor(store, meal, recipe);
+        if (factor <= 0) return result;
 
         List<Item> pantry = store.pantry();
         Map<String, Double> left = new LinkedHashMap<String, Double>(); // item id -> base units left

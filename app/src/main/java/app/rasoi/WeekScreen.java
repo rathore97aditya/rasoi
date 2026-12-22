@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import app.rasoi.core.Cooking;
 import app.rasoi.core.Dates;
+import app.rasoi.core.Household;
 import app.rasoi.core.PlanEntry;
 import app.rasoi.core.Recipe;
 import app.rasoi.core.Seed;
@@ -205,6 +206,17 @@ final class WeekScreen {
         final String meal = MEALS[m], slot = slot(date, m);
         LinearLayout head = ui.row();
         head.addView(ui.medium(MEAL_NAMES[m], 13, Ui.PRIMARY), Ui.weight());
+        final List<Household.Person> people = Household.people(app.store);
+        final String eaters = people.isEmpty() ? "" : Household.eaters(app.store, date, meal);
+        if (!people.isEmpty()) {
+            String label = eaters.equals(Household.NOBODY) ? "Eating out" : "Both";
+            for (Household.Person p : people) if (p.id.equals(eaters)) label = app.who(p) + " only";
+            TextView who = ui.chip(label, false, new View.OnClickListener() {
+                public void onClick(View v) { pickEaters(date, meal, slot, people); }
+            });
+            who.setContentDescription("who eats " + slot + ": " + label);
+            head.addView(who);
+        }
         ImageView plus = ui.icon(R.drawable.ic_add, Ui.PRIMARY);
         plus.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         plus.setBackground(ui.pressable(ui.fill(Ui.CARD, 20), 20));
@@ -262,12 +274,17 @@ final class WeekScreen {
         LinearLayout words = ui.column();
         words.setPadding(ui.dp(12), 0, ui.dp(8), 0);
         words.addView(small ? ui.text(name, 14, Ui.TEXT) : ui.medium(name, 17, Ui.TEXT));
+        List<Household.Person> people = Household.people(app.store);
+        String eaters = people.isEmpty() ? "" : Household.eaters(app.store, entry.date, entry.meal);
+        boolean cooking = !eaters.equals(Household.NOBODY);
         if (recipe != null && entry.servings != 2) {
             words.addView(ui.text("Serves " + entry.servings, 12, Ui.MUTED));
+        } else if (recipe != null && !small && !people.isEmpty() && cooking) {
+            words.addView(ui.text(portions(recipe, people, eaters), 12, Ui.MUTED));
         }
         row.addView(words, Ui.weight());
         // One tap for today and earlier; future meals can be marked from the dish menu.
-        if (recipe != null && date.compareTo(Dates.today()) <= 0) {
+        if (recipe != null && (cooking || cooked) && date.compareTo(Dates.today()) <= 0) {
             row.addView(tick(entry, name, cooked), new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         }
         row.setFocusable(true);
@@ -601,6 +618,9 @@ final class WeekScreen {
 
     private void dishMenu(final PlanEntry entry, final Recipe recipe, String name) {
         final boolean cooked = Cooking.isCooked(app.store, entry.id);
+        final List<Household.Person> people = Household.people(app.store);
+        boolean cooking = people.isEmpty()
+                || !Household.eaters(app.store, entry.date, entry.meal).equals(Household.NOBODY);
         List<String> options = new ArrayList<String>();
         if (recipe != null) {
             options.add("View recipe");
@@ -609,8 +629,9 @@ final class WeekScreen {
             if (cooked) {
                 options.add("Undo cooked");
             } else {
-                options.add("Cooked it");
-                options.add("Change servings");
+                if (cooking) options.add("Cooked it");
+                if (!people.isEmpty()) options.add("Portions");
+                options.add(people.isEmpty() ? "Change servings" : "Cooking for guests");
             }
         }
         options.add("Remove from this meal");
@@ -627,7 +648,8 @@ final class WeekScreen {
                         }
                         else if (choice.equals("Cooked it")) cooked(entry);
                         else if (choice.startsWith("Undo")) undoCooked(entry);
-                        else if (choice.startsWith("Change")) servings(entry);
+                        else if (choice.startsWith("Change") || choice.startsWith("Cooking for")) servings(entry);
+                        else if (choice.equals("Portions")) portionSheet(entry, recipe, people);
                         else {
                             app.store.delete(entry.id);
                             app.changed();
@@ -675,13 +697,97 @@ final class WeekScreen {
     private void servings(final PlanEntry entry) {
         String[] labels = new String[8];
         for (int i = 0; i < labels.length; i++) labels[i] = String.valueOf(i + 1);
-        new AlertDialog.Builder(app).setTitle("How many servings?")
+        String title = Household.people(app.store).isEmpty() ? "How many servings?"
+                : "Servings (2 goes back to your portions)";
+        new AlertDialog.Builder(app).setTitle(title)
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         entry.servings = which + 1;
                         save(entry);
                     }
                 }).show();
+    }
+
+    /** "You regular · Asha small" for those eating. */
+    private String portions(Recipe recipe, List<Household.Person> people, String eaters) {
+        StringBuilder s = new StringBuilder();
+        for (Household.Person p : people) {
+            if (!eaters.isEmpty() && !eaters.equals(p.id)) continue;
+            s.append(s.length() == 0 ? "" : "  ·  ").append(app.who(p)).append(' ')
+                    .append(Household.sizeName(Household.portion(app.store, p.id, recipe.id)));
+        }
+        return s.toString();
+    }
+
+    private void pickEaters(final String date, final String meal, String slot,
+                            final List<Household.Person> people) {
+        final String[] values = {"", people.get(0).id, people.get(1).id, Household.NOBODY};
+        String[] labels = {"Both at home", "Only " + people.get(0).name, "Only " + people.get(1).name,
+                "Eating out, nothing to cook"};
+        new AlertDialog.Builder(app).setTitle("Who eats " + slot + "?")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        try {
+                            Household.setEaters(app.store, date, meal, values[which]);
+                        } catch (org.json.JSONException e) {
+                            throw new IllegalStateException(e);
+                        }
+                        app.changed();
+                    }
+                }).show();
+    }
+
+    /** How much each of you takes of this dish; remembered for the next time it is planned. */
+    private void portionSheet(final PlanEntry entry, final Recipe recipe, List<Household.Person> people) {
+        final Sheet sheet = new Sheet(app, recipe.name);
+        TextView note = ui.text("Regular is one serving of the recipe. Your choice is kept for this dish.",
+                13, Ui.MUTED);
+        note.setPadding(ui.dp(6), 0, 0, 0);
+        sheet.body.addView(note);
+        for (final Household.Person p : people) {
+            sheet.body.addView(ui.heading(app.who(p).equals("You") ? "You (" + p.name + ")" : p.name));
+            final LinearLayout sizes = ui.column();
+            sheet.body.addView(sizes, Ui.match());
+            drawSizes(sizes, p, recipe);
+        }
+        sheet.footer.addView(ui.button("Done", true, new View.OnClickListener() {
+            public void onClick(View v) {
+                // Portions apply once any number typed for guests is put back.
+                if (entry.servings != 2) {
+                    entry.servings = 2;
+                    save(entry);
+                }
+                sheet.dialog.dismiss();
+            }
+        }), Ui.match());
+        sheet.dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface d) { app.changed(); }
+        });
+        sheet.show();
+    }
+
+    private void drawSizes(final LinearLayout box, final Household.Person p, final Recipe recipe) {
+        box.removeAllViews();
+        double now = Household.portion(app.store, p.id, recipe.id);
+        List<View> cells = new ArrayList<View>();
+        for (int i = 0; i < Household.SIZES.length; i++) {
+            final double size = Household.SIZES[i];
+            String label = Household.SIZE_NAMES[i];
+            label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
+            TextView chip = ui.chip(label, Math.abs(now - size) < 1e-6, new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        Household.setPortion(app.store, p.id, recipe.id, size);
+                    } catch (org.json.JSONException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    drawSizes(box, p, recipe);
+                }
+            });
+            chip.setContentDescription(p.name + " " + label);
+            cells.add(chip);
+        }
+        box.addView(ui.grid(cells, 3), Ui.match());
     }
 
     private void copyLastWeek() {

@@ -83,7 +83,8 @@ public final class GroceryPlanner {
             if (p.recipeId.isEmpty() || Cooking.isCooked(store, p.id)) continue;
             Recipe r = store.recipe(p.recipeId);
             if (r == null) continue;
-            double factor = (double) p.servings / r.servings;
+            double factor = Household.factor(store, p, r);
+            if (factor <= 0) continue;
             for (Ingredient i : r.ingredients) {
                 String name = normalise(i.name);
                 String unit = Units.base(i.unit);

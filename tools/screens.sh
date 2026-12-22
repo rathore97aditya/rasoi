@@ -26,6 +26,11 @@ $adb install "$apk"
 $adb push /tmp/rasoi.json /data/local/tmp/rasoi.json
 $adb shell run-as app.rasoi mkdir -p files
 $adb shell run-as app.rasoi cp /data/local/tmp/rasoi.json files/rasoi.json
+# This phone belongs to the first of the two made-up people.
+printf '%s' "<?xml version='1.0' encoding='utf-8'?><map><string name=\"me\">person:1</string></map>" > /tmp/me.xml
+$adb push /tmp/me.xml /data/local/tmp/me.xml
+$adb shell run-as app.rasoi mkdir -p shared_prefs
+$adb shell run-as app.rasoi cp /data/local/tmp/me.xml shared_prefs/rasoi.xml
 $adb logcat -c
 
 mkdir -p screens
@@ -55,6 +60,14 @@ open 15
 shot 1-week
 tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true
 tap "add to" && shot 7-add-picker && $adb shell input keyevent BACK && sleep 2 || true
+# Who eats a meal, and each one's portion of a dish.
+tap "who eats" && shot 17-who-eats && $adb shell input keyevent BACK && sleep 2 || true
+tapText "Dal tadka" && shot 18-dish-menu || true
+$adb shell input keyevent BACK; sleep 2
+$adb shell input swipe 540 1600 540 900 500; sleep 3
+tapText "Paneer bhurji" && tapText "Portions" && shot 19-portions && tap "Asha Large" && shot 20-portions-changed \
+    && tapText "Done" && shot 21-week-after || true
+$adb shell input swipe 540 600 540 2000 300; sleep 3
 # Recipes: the list, one dish opened, and its menu.
 tap "Recipes" && shot 8-recipes || true
 tap "open " && shot 8b-recipe-sheet && tap "more options" && shot 8c-recipe-menu || true
@@ -85,7 +98,7 @@ $adb shell wm density 420
 open
 shot 5-week-unfolded
 
-printf '%s' "<?xml version='1.0' encoding='utf-8'?><map><string name=\"url\">https://example.invalid/exec</string><string name=\"key\">made-up-key</string></map>" > /tmp/prefs.xml
+printf '%s' "<?xml version='1.0' encoding='utf-8'?><map><string name=\"me\">person:1</string><string name=\"url\">https://example.invalid/exec</string><string name=\"key\">made-up-key</string></map>" > /tmp/prefs.xml
 $adb push /tmp/prefs.xml /data/local/tmp/prefs.xml
 $adb shell am force-stop app.rasoi
 $adb shell run-as app.rasoi mkdir -p shared_prefs

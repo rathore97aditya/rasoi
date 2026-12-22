@@ -90,7 +90,7 @@ public final class Suggester {
             // Meals already planned and not yet cooked will use part of what is at home.
             Recipe r = store.recipe(p.recipeId);
             if (r != null && p.date.compareTo(today) >= 0 && !Cooking.isCooked(store, p.id)) {
-                use(r, (double) p.servings / r.servings);
+                use(r, Household.factor(store, p, r));
             }
         }
     }

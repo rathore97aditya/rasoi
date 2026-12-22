@@ -30,6 +30,10 @@ public class Sample {
         }
         Shopping.addToPantry(store, IngredientParser.parseAll("2 kg atta\n1 kg onion\n500 g paneer"));
         store.saveExtra(null, IngredientParser.parse("2 l milk"), false);
+        // Made-up names, one smaller portion, and a dinner only one of them eats at home.
+        Household.setNames(store, "Asha", "Ravi");
+        Household.setPortion(store, "person:2", "seed-dal", 0.75);
+        Household.setEaters(store, today, "D", "person:1");
         Files.write(Paths.get(args[0]), store.save().getBytes(StandardCharsets.UTF_8));
     }
 

@@ -1,10 +1,14 @@
 package app.rasoi;
 
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.rasoi.core.Household;
+import java.util.List;
 
 /** Where the two phones are pointed at the same Google Sheet. */
 final class SyncScreen {
@@ -50,6 +54,7 @@ final class SyncScreen {
             setup(page);
         }
 
+        household(page);
         boolean hasKey = !ScanFlow.geminiKey(app).isEmpty();
         page.addView(ui.option("Bill reading", hasKey ? "A Gemini key is saved on this phone"
                 : "On this phone. Add a free Gemini key to use Gemini too", new View.OnClickListener() {
@@ -77,6 +82,76 @@ final class SyncScreen {
                 new View.OnClickListener() {
                     public void onClick(View v) { app.updater.check(true); }
                 }));
+    }
+
+    /** The two people who eat, and which of them holds this phone. */
+    private void household(LinearLayout page) {
+        final List<Household.Person> people = Household.people(app.store);
+        String detail = "Add two names to set portions";
+        if (!people.isEmpty()) {
+            String me = app.prefs.getString("me", "");
+            detail = people.get(0).name + " and " + people.get(1).name;
+            boolean known = false;
+            for (Household.Person p : people) {
+                if (!p.id.equals(me)) continue;
+                detail += ". This phone is " + p.name + "'s";
+                known = true;
+            }
+            if (!known) detail += ". Tap to say whose phone this is";
+        }
+        page.addView(ui.option("Who eats", detail, new View.OnClickListener() {
+            public void onClick(View v) {
+                if (people.isEmpty()) names(people);
+                else owner(people);
+            }
+        }));
+    }
+
+    private void owner(final List<Household.Person> people) {
+        String[] choices = {"This phone is " + people.get(0).name + "'s",
+                "This phone is " + people.get(1).name + "'s", "Change the names"};
+        new AlertDialog.Builder(app).setTitle("Who eats").setItems(choices, new DialogInterface.OnClickListener() {
+            public void onClick(DialogInterface d, int which) {
+                if (which == 2) {
+                    names(people);
+                    return;
+                }
+                app.prefs.edit().putString("me", people.get(which).id).apply();
+                app.redraw();
+            }
+        }).show();
+    }
+
+    /** The first box is the person holding this phone when the names are first typed. */
+    private void names(final List<Household.Person> people) {
+        final boolean fresh = people.isEmpty();
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0);
+        final EditText first = ui.input(fresh ? "Your name" : "First name", fresh ? "" : people.get(0).name);
+        final EditText second = ui.input(fresh ? "Who else eats" : "Second name", fresh ? "" : people.get(1).name);
+        for (EditText e : new EditText[] {first, second}) {
+            e.setSingleLine();
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+            form.addView(e, Ui.match());
+        }
+        new AlertDialog.Builder(app).setTitle("Who eats").setView(form)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        String a = first.getText().toString().trim(), b = second.getText().toString().trim();
+                        if (a.isEmpty() || b.isEmpty()) {
+                            app.toast("Both names are needed");
+                            return;
+                        }
+                        try {
+                            Household.setNames(app.store, a, b);
+                        } catch (org.json.JSONException e) {
+                            throw new IllegalStateException(e);
+                        }
+                        if (fresh) app.prefs.edit().putString("me", Household.people(app.store).get(0).id).apply();
+                        app.changed();
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** The link and key boxes, shown until they are saved and when asked for again. */

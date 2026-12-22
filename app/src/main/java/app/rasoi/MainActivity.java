@@ -21,6 +21,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import app.rasoi.core.Dates;
+import app.rasoi.core.Household;
 import app.rasoi.core.Seed;
 import app.rasoi.core.Store;
 import app.rasoi.core.SyncClient;
@@ -586,6 +587,11 @@ public class MainActivity extends Activity {
     }
 
     // ---- small helpers ----
+
+    /** "You" for the person this phone belongs to, else their name. */
+    String who(Household.Person p) {
+        return p.id.equals(prefs.getString("me", "")) ? "You" : p.name;
+    }
 
     void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
