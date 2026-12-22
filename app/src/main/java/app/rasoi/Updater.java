@@ -19,6 +19,8 @@ import java.io.OutputStream;
 /**
  * Checks GitHub for a newer build, offers it in a popup, downloads it and hands it to Android's
  * installer. Android checks the signing key and asks you to confirm.
+ *
+ * A popup appears only for a version newer than the one installed.
  */
 final class Updater {
     /** The updater of the open screen, so InstallReceiver can report back. */
