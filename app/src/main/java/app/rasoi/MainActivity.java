@@ -128,7 +128,8 @@ public class MainActivity extends Activity {
         if (Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
             CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
             String link = Videos.link(text == null ? null : text.toString());
-            if (link.isEmpty()) toast("Rasoi can only take a YouTube video link");
+            if (link.isEmpty()) link = Videos.reel(text == null ? null : text.toString());
+            if (link.isEmpty()) toast("Rasoi can only take a YouTube or Instagram video link");
             else new RecipeScreen(this).attach(link);
             return;
         }

@@ -65,7 +65,7 @@ final class RecipeScreen {
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0);
             card.addView(name);
-            TextView about = ui.text((r.video.isEmpty() ? "" : "▶  ") + meals(r), 12, Ui.MUTED);
+            TextView about = ui.text((r.video.isEmpty() && r.reel.isEmpty() ? "" : "▶  ") + meals(r), 12, Ui.MUTED);
             about.setLines(1);
             about.setEllipsize(TextUtils.TruncateAt.END);
             about.setPadding(ui.dp(4), 0, ui.dp(4), ui.dp(6));
@@ -104,12 +104,21 @@ final class RecipeScreen {
                 else preview(r.name, r.video);
             }
         });
-        action(video, r.video.isEmpty() ? "Add a link" : "Change link", new View.OnClickListener() {
-            public void onClick(View v) { askLink(sheet, r); }
-        });
+        if (!r.reel.isEmpty()) {
+            action(video, "▶ Watch reel", new View.OnClickListener() {
+                public void onClick(View v) { previewReel(r.name, r.reel); }
+            });
+        }
         sheet.body.addView(video, Ui.match());
-        if (r.video.isEmpty()) {
-            TextView how = ui.text("To save one: in YouTube tap Share, pick Rasoi, then this recipe.", 12, Ui.MUTED);
+        boolean none = r.video.isEmpty() && r.reel.isEmpty();
+        LinearLayout links = ui.row();
+        action(links, none ? "Add a video or reel link" : "Change links", new View.OnClickListener() {
+            public void onClick(View v) { askLinks(sheet, r); }
+        });
+        sheet.body.addView(links, Ui.match());
+        if (none) {
+            TextView how = ui.text("To save one: in YouTube or Instagram tap Share, pick Rasoi, then this recipe.",
+                    12, Ui.MUTED);
             how.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
             sheet.body.addView(how);
         }
@@ -219,39 +228,65 @@ final class RecipeScreen {
         try {
             app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
         } catch (ActivityNotFoundException e) {
-            app.toast("No app can open YouTube links");
+            app.toast("No app can open that link");
         }
     }
 
-    private void askLink(final Sheet sheet, final Recipe r) {
-        final EditText input = ui.input("Paste a YouTube link", r.video);
+    private EditText linkInput(String hint, String value) {
+        EditText input = ui.input(hint, value);
         input.setSingleLine();
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Video for " + r.name).setView(input)
+        return input;
+    }
+
+    /** Both fields must be empty or a link of the right kind; marks the one that is not. */
+    private boolean linksFine(EditText video, EditText reel) {
+        String typed = video.getText().toString().trim();
+        if (!typed.isEmpty() && Videos.link(typed).isEmpty()) {
+            video.setError("That is not a YouTube video link");
+            video.requestFocus();
+            return false;
+        }
+        typed = reel.getText().toString().trim();
+        if (!typed.isEmpty() && Videos.reel(typed).isEmpty()) {
+            reel.setError("That is not an Instagram reel link");
+            reel.requestFocus();
+            return false;
+        }
+        return true;
+    }
+
+    private void askLinks(final Sheet sheet, final Recipe r) {
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0);
+        final EditText video = linkInput("YouTube link", r.video);
+        final EditText reel = linkInput("Instagram reel link", r.reel);
+        form.addView(video, Ui.match());
+        form.addView(reel, Ui.match());
+        form.addView(ui.text("Empty a box to remove that link.", 12, Ui.MUTED));
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Videos for " + r.name).setView(form)
                 .setPositiveButton("Save", null)
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                String typed = input.getText().toString().trim();
-                String link = Videos.link(typed);
-                if (!typed.isEmpty() && link.isEmpty()) {
-                    input.setError("That is not a YouTube video link");
-                    return;
-                }
+                if (!linksFine(video, reel)) return;
                 dialog.dismiss();
                 sheet.dialog.dismiss();
-                saveVideo(r.id, link);
+                saveLinks(r.id, Videos.link(video.getText().toString().trim()),
+                        Videos.reel(reel.getText().toString().trim()));
             }
         });
     }
 
-    private void saveVideo(String id, String link) {
+    /** A null link is left as it is. */
+    private void saveLinks(String id, String video, String reel) {
         // Read it again: a sync may have changed the recipe while you were choosing.
         Recipe r = app.store.recipe(id);
         if (r == null) return;
-        r.video = link;
+        if (video != null) r.video = video;
+        if (reel != null) r.reel = reel;
         try {
             app.store.saveRecipe(r);
         } catch (org.json.JSONException e) {
@@ -261,34 +296,77 @@ final class RecipeScreen {
         view(id);
     }
 
-    /** A video shared to Rasoi from YouTube: which recipe is it for? */
+    /** A YouTube video or Instagram reel shared to Rasoi: which recipe is it for? */
     void attach(final String link) {
+        final boolean instagram = !Videos.reel(link).isEmpty();
+        final String what = instagram ? "reel" : "video";
         final List<Recipe> recipes = app.store.recipes();
         String[] names = new String[recipes.size() + 1];
-        names[0] = "＋ New recipe with this video";
+        names[0] = "＋ New recipe with this " + what;
         for (int i = 0; i < recipes.size(); i++) {
-            names[i + 1] = recipes.get(i).name + (recipes.get(i).video.isEmpty() ? "" : "  ▶");
+            Recipe r = recipes.get(i);
+            names[i + 1] = r.name + ((instagram ? r.reel : r.video).isEmpty() ? "" : "  ▶");
         }
-        new AlertDialog.Builder(app).setTitle("Save this video to")
+        new AlertDialog.Builder(app).setTitle("Save this " + what + " to")
                 .setItems(names, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         if (which == 0) {
                             Recipe fresh = new Recipe();
-                            fresh.video = link;
+                            if (instagram) fresh.reel = link;
+                            else fresh.video = link;
                             edit(fresh);
                             return;
                         }
                         final Recipe r = recipes.get(which - 1);
-                        if (r.video.isEmpty() || r.video.equals(link)) {
-                            saveVideo(r.id, link);
-                            return;
-                        }
-                        app.confirm("Replace the video saved for " + r.name + "?", "Replace", new Runnable() {
-                            public void run() { saveVideo(r.id, link); }
-                        });
+                        final Runnable save = new Runnable() {
+                            public void run() {
+                                saveLinks(r.id, instagram ? null : link, instagram ? link : null);
+                            }
+                        };
+                        String old = instagram ? r.reel : r.video;
+                        if (old.isEmpty() || old.equals(link)) save.run();
+                        else app.confirm("Replace the " + what + " saved for " + r.name + "?", "Replace", save);
                     }
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    /**
+     * Instagram gives apps no picture for a reel without a Meta account and token (and dropped
+     * thumbnails from that too in 2025), so the dish's own photo stands in.
+     */
+    void previewReel(String dish, final String link) {
+        String clean = Videos.reel(link);
+        if (clean.isEmpty()) return;
+        LinearLayout body = ui.column();
+        body.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
+        FrameLayout frame = new FrameLayout(app);
+        View photo = app.images.tile(dish, 14);
+        frame.addView(photo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        TextView play = ui.text("▶", 24, Ui.CARD);
+        play.setGravity(Gravity.CENTER);
+        play.setBackground(ui.fill(Ui.PRIMARY, 30));
+        play.setContentDescription("Open in Instagram");
+        frame.addView(play, new FrameLayout.LayoutParams(ui.dp(60), ui.dp(60), Gravity.CENTER));
+        body.addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(190)));
+        TextView note = ui.text("Your dish photo. Instagram does not let apps show the reel's own picture.",
+                12, Ui.MUTED);
+        note.setPadding(0, ui.dp(8), 0, 0);
+        body.addView(note);
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle(dish).setView(body)
+                .setPositiveButton("Open in Instagram", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { open(link); }
+                })
+                .setNegativeButton("Close", null)
+                .create();
+        play.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                dialog.dismiss();
+                open(link);
+            }
+        });
+        dialog.show();
     }
 
     private void action(LinearLayout row, String label, View.OnClickListener click) {
@@ -337,10 +415,11 @@ final class RecipeScreen {
         form.addView(method, Ui.match());
 
         form.addView(ui.text("YouTube link (optional)", 13, Ui.MUTED));
-        final EditText video = ui.input("https://youtu.be/…", r.video);
-        video.setSingleLine();
-        video.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        final EditText video = linkInput("https://youtu.be/…", r.video);
         form.addView(video, Ui.match());
+        form.addView(ui.text("Instagram reel link (optional)", 13, Ui.MUTED));
+        final EditText reel = linkInput("https://www.instagram.com/reel/…", r.reel);
+        form.addView(reel, Ui.match());
 
         ScrollView scroll = new ScrollView(app);
         scroll.addView(form);
@@ -360,13 +439,9 @@ final class RecipeScreen {
                     name.setError("Give it a name");
                     return;
                 }
-                String typed = video.getText().toString().trim();
-                if (!typed.isEmpty() && Videos.link(typed).isEmpty()) {
-                    video.setError("That is not a YouTube video link");
-                    video.requestFocus();
-                    return;
-                }
-                r.video = Videos.link(typed);
+                if (!linksFine(video, reel)) return;
+                r.video = Videos.link(video.getText().toString().trim());
+                r.reel = Videos.reel(reel.getText().toString().trim());
                 String meals = "";
                 for (int i = 0; i < 3; i++) if (boxes[i].isChecked()) meals += "BLD".charAt(i);
                 r.meals = meals.isEmpty() ? "BLD" : meals;

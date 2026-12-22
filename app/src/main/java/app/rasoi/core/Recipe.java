@@ -13,6 +13,8 @@ public final class Recipe {
     public String method = "";
     /** A YouTube link, or "". */
     public String video = "";
+    /** An Instagram reel link, or "". */
+    public String reel = "";
     /** Served with a main (roti, rice), never suggested as a meal on its own. */
     public boolean side;
 

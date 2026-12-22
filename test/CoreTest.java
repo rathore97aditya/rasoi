@@ -510,6 +510,38 @@ public class CoreTest {
         check(other.recipe(r.id).video.equals(clean), "video syncs");
     }
 
+    // ---- Instagram reels ----
+
+    static void reels() throws Exception {
+        String clean = "https://www.instagram.com/reel/C9abc_DE-12/";
+        for (String in : new String[] {clean, "https://www.instagram.com/reel/C9abc_DE-12/?igsh=tracking",
+                "instagram.com/reels/C9abc_DE-12", "Look https://instagram.com/some.cook/reel/C9abc_DE-12/ yum"}) {
+            check(Videos.reel(in).equals(clean), in);
+        }
+        check(Videos.reel("https://www.instagram.com/p/C9abc_DE-12/").equals("https://www.instagram.com/p/C9abc_DE-12/"),
+                "post");
+        String share = "https://www.instagram.com/share/reel/BAabc12345/";
+        check(Videos.reel(share + "?x=1").equals(share), "share form keeps its own code");
+        check(Videos.reel(share).equals(share) && Videos.reel(Videos.reel(share)).equals(share), "stable");
+        for (String in : new String[] {"", "https://www.instagram.com/some.cook/",
+                "https://www.instagram.com/reels/audio/123456789/", "https://instagram.com.example.com/reel/C9abc_DE-12",
+                "https://notinstagram.com/reel/C9abc_DE-12", "https://example.com/instagram.com/reel/C9abc_DE-12",
+                "https://youtu.be/abcDEF_-123"}) {
+            check(Videos.reel(in).isEmpty(), in);
+        }
+        check(Videos.link(clean).isEmpty(), "a reel is not a YouTube video");
+
+        Store s = new Store();
+        Recipe r = new Recipe();
+        r.name = "Test";
+        r.reel = clean;
+        r.video = "https://www.youtube.com/watch?v=abcDEF_-123";
+        s.saveRecipe(r);
+        Store other = new Store();
+        other.merge(s.toArray());
+        check(other.recipe(r.id).reel.equals(clean) && !other.recipe(r.id).video.isEmpty(), "both sync");
+    }
+
     public static void main(String[] args) throws Exception {
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
@@ -607,6 +639,7 @@ public class CoreTest {
         invoices();
         pictures();
         videos();
+        reels();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
 }

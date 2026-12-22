@@ -30,7 +30,7 @@
                 <data android:mimeType="image/*" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
-            <!-- And when you share a video from YouTube, which arrives as a line of text. -->
+            <!-- And when you share a video from YouTube or Instagram, which arrives as a line of text. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
