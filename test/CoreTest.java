@@ -766,6 +766,48 @@ public class CoreTest {
         check(line(a, week, "atta|g").need == 500 && a.pantry().isEmpty(), "synced untick");
     }
 
+    static void units() throws Exception {
+        String week = "2026-12-21";
+        Store s = new Store();
+        Seed.apply(s);
+        Household.setNames(s, "A", "B");
+        String a = "person:1", b = "person:2";
+        Recipe roti = s.recipe("seed-roti"), paratha = s.recipe("seed-paratha"), dal = s.recipe("seed-dal");
+        check(Household.unit(roti) == Household.COUNT && Household.unit(paratha) == Household.COUNT, "counted");
+        for (String id : new String[] {"dal", "rajma", "chole", "rice", "gobi", "bhurji", "khichdi", "curdrice"}) {
+            check(Household.unit(s.recipe("seed-" + id)) == Household.KATORI, "katori " + id);
+        }
+        for (String id : new String[] {"poha", "upma", "chilla", "idli", "oats", "side-curd", "side-salad"}) {
+            check(Household.unit(s.recipe("seed-" + id)) == Household.ROUGH, "rough " + id);
+        }
+        check(Household.amount(s, a, roti) == 3 && Household.amount(s, a, paratha) == 2
+                && Household.amount(s, a, dal) == 2, "defaults are one serving");
+        check(Household.cooks(1, roti).equals("0.25 cup atta"), "a roti " + Household.cooks(1, roti));
+        check(Household.cooks(1, dal).equals("0.25 cup toor dal"), "a katori " + Household.cooks(1, dal));
+        PlanEntry p = meal(s, week, "seed-roti", 2);
+        check(Household.factor(s, p, roti) == 1, "defaults buy what two servings did");
+        Household.setAmount(s, a, roti, 4);
+        Household.setAmount(s, b, roti, 2);
+        check(Math.abs(Household.factor(s, p, roti) - 1) < 1e-9, "4 and 2 rotis is the recipe");
+        Household.setAmount(s, b, roti, 0);
+        check(Household.amount(s, b, roti) == 0 && Math.abs(Household.factor(s, p, roti) - 4 / 6.0) < 1e-9, "none");
+        // sizes saved by the last version, in servings, turn into the nearest amount
+        double[] old = {0.5, 0.75, 1, 1.25, 1.5, 2};
+        double[] rotis = {2, 2, 3, 4, 5, 6}, katoris = {1, 1.5, 2, 2.5, 3, 4}, rough = {0.75, 0.75, 1, 1, 1.5, 1.5};
+        for (int i = 0; i < old.length; i++) {
+            for (Recipe r : new Recipe[] {roti, dal, s.recipe("seed-poha")}) {
+                Household.setAmount(s, a, r, old[i] * Household.perServing(r));
+            }
+            check(Household.amount(s, a, roti) == rotis[i], "rotis " + old[i] + " " + Household.amount(s, a, roti));
+            check(Household.amount(s, a, dal) == katoris[i], "katoris " + old[i]);
+            check(Household.amount(s, a, s.recipe("seed-poha")) == rough[i], "rough " + old[i]);
+        }
+        check(Household.say(1.5, dal).equals("1½") && Household.say(0.5, dal).equals("½")
+                && Household.say(2, dal).equals("2"), "halves");
+        check(Household.unitWord(1, roti).equals("roti") && Household.unitWord(3, paratha).equals("parathas")
+                && Household.unitWord(1.5, dal).equals("katoris"), "words");
+    }
+
     static void household() throws Exception {
         String week = "2026-12-21";
         Store s = new Store();
@@ -777,7 +819,9 @@ public class CoreTest {
         Household.setNames(s, "A", "B");
         List<Household.Person> two = Household.people(s);
         check(two.size() == 2 && line(s, week, "dal|g").need == 200, "regular portions match two servings");
-        Household.setPortion(s, two.get(0).id, dal, 1.5);
+        Recipe r = s.recipe(dal);
+        check(Household.unit(r) == Household.ROUGH && Household.amount(s, two.get(0).id, r) == 1, "unnamed dish is rough");
+        Household.setAmount(s, two.get(0).id, r, 1.5);
         check(line(s, week, "dal|g").need == 250, "bigger portion " + line(s, week, "dal|g").need);
         Household.setEaters(s, week, "L", two.get(1).id);
         check(line(s, week, "dal|g").need == 100, "only the second eats");
@@ -791,7 +835,7 @@ public class CoreTest {
         Household.setEaters(s, week, "L", "");
         Cooking.cook(s, dinner);
         check(stock(s, "dal").ingredient.qty == 0.75, "cooked both portions " + stock(s, "dal").ingredient.qty);
-        check(Household.sizeName(0.75).equals("small") && Household.sizeName(1).equals("regular"), "size names");
+        check(Household.say(0.75, r).equals("less") && Household.say(1, r).equals("same"), "rough words");
 
         Store g = new Store();
         Household.setNames(g, "A", "B");
@@ -800,11 +844,12 @@ public class CoreTest {
 
         Store b = new Store();
         b.merge(s.toArray());
-        check(Household.people(b).size() == 2 && Household.portion(b, two.get(0).id, dal) == 1.5, "synced");
+        check(Household.people(b).size() == 2 && Household.amount(b, two.get(0).id, b.recipe(dal)) == 1.5, "synced");
     }
 
     public static void main(String[] args) throws Exception {
         household();
+        units();
         basket();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");

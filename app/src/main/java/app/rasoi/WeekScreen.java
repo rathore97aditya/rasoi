@@ -280,7 +280,8 @@ final class WeekScreen {
         if (recipe != null && entry.servings != 2) {
             words.addView(ui.text("Serves " + entry.servings, 12, Ui.MUTED));
         } else if (recipe != null && !small && !people.isEmpty() && cooking) {
-            words.addView(ui.text(portions(recipe, people, eaters), 12, Ui.MUTED));
+            String each = portions(recipe, people, eaters);
+            if (!each.isEmpty()) words.addView(ui.text(each, 12, Ui.MUTED));
         }
         row.addView(words, Ui.weight());
         // One tap for today and earlier; future meals can be marked from the dish menu.
@@ -630,10 +631,10 @@ final class WeekScreen {
                 options.add("Undo cooked");
             } else {
                 if (cooking) options.add("Cooked it");
-                if (!people.isEmpty()) options.add("Portions");
                 options.add(people.isEmpty() ? "Change servings" : "Cooking for guests");
             }
         }
+        if (recipe != null && !people.isEmpty()) options.add("Portions");
         options.add("Remove from this meal");
         final String[] labels = options.toArray(new String[0]);
         new AlertDialog.Builder(app).setTitle(name)
@@ -708,15 +709,21 @@ final class WeekScreen {
                 }).show();
     }
 
-    /** "You regular · Asha small" for those eating. */
+    /** "You 3 · Asha 2 rotis" for those eating; a rough dish only names who takes less or more. */
     private String portions(Recipe recipe, List<Household.Person> people, String eaters) {
         StringBuilder s = new StringBuilder();
+        double last = 0;
         for (Household.Person p : people) {
             if (!eaters.isEmpty() && !eaters.equals(p.id)) continue;
+            last = Household.amount(app.store, p.id, recipe);
+            if (Household.unit(recipe) == Household.ROUGH && last == 1) continue;
             s.append(s.length() == 0 ? "" : "  ·  ").append(app.who(p)).append(' ')
-                    .append(Household.sizeName(Household.portion(app.store, p.id, recipe.id)));
+                    .append(Household.say(last, recipe));
         }
-        return s.toString();
+        String unit = Household.unitWord(last, recipe);
+        // Two people share one plural unit at the end of the line.
+        if (eaters.isEmpty() && Household.unit(recipe) != Household.ROUGH) unit = Household.unitWord(2, recipe);
+        return unit.isEmpty() ? s.toString() : s.append(' ').append(unit).toString();
     }
 
     private void pickEaters(final String date, final String meal, String slot,
@@ -737,20 +744,22 @@ final class WeekScreen {
                 }).show();
     }
 
-    /** How much each of you takes of this dish; remembered for the next time it is planned. */
-    private void portionSheet(final PlanEntry entry, final Recipe recipe, List<Household.Person> people) {
+    /** Both of you side by side, saved for this dish, with the total below. */
+    private void portionSheet(final PlanEntry entry, final Recipe recipe,
+                              final List<Household.Person> people) {
         final Sheet sheet = new Sheet(app, recipe.name);
         final boolean[] changed = {false};
-        TextView note = ui.text("Regular is one serving of the recipe. Your choice is kept for this dish.",
-                13, Ui.MUTED);
-        note.setPadding(ui.dp(6), 0, 0, 0);
-        sheet.body.addView(note);
-        for (final Household.Person p : people) {
-            sheet.body.addView(ui.heading(app.who(p).equals("You") ? "You (" + p.name + ")" : p.name));
-            final LinearLayout sizes = ui.column();
-            sheet.body.addView(sizes, Ui.match());
-            drawSizes(sizes, p, recipe, changed);
-        }
+        String one = Household.cooks(1, recipe);
+        String unit = Household.unitWord(1, recipe);
+        String note = Household.unit(recipe) == Household.ROUGH ? "Same is one serving"
+                : "1 " + unit;
+        TextView about = ui.text((one.isEmpty() ? "" : note + " is about " + one + ". ")
+                + "Saved for this dish.", 13, Ui.MUTED);
+        about.setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(8));
+        sheet.body.addView(about);
+        final LinearLayout both = ui.column();
+        sheet.body.addView(both, Ui.match());
+        drawPortions(both, recipe, people, changed);
         sheet.footer.addView(ui.button("Done", true, new View.OnClickListener() {
             public void onClick(View v) {
                 // A new portion replaces a number of servings chosen for guests.
@@ -767,30 +776,98 @@ final class WeekScreen {
         sheet.show();
     }
 
-    private void drawSizes(final LinearLayout box, final Household.Person p, final Recipe recipe,
-                           final boolean[] changed) {
+    private void drawPortions(final LinearLayout box, final Recipe recipe,
+                              final List<Household.Person> people, final boolean[] changed) {
         box.removeAllViews();
-        double now = Household.portion(app.store, p.id, recipe.id);
-        List<View> cells = new ArrayList<View>();
-        for (int i = 0; i < Household.SIZES.length; i++) {
-            final double size = Household.SIZES[i];
-            String label = Household.SIZE_NAMES[i];
-            label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
-            TextView chip = ui.chip(label, Math.abs(now - size) < 1e-6, new View.OnClickListener() {
-                public void onClick(View v) {
-                    try {
-                        Household.setPortion(app.store, p.id, recipe.id, size);
-                    } catch (org.json.JSONException e) {
-                        throw new IllegalStateException(e);
-                    }
-                    changed[0] = true;
-                    drawSizes(box, p, recipe, changed);
+        int unit = Household.unit(recipe);
+        LinearLayout columns = ui.row();
+        columns.setGravity(Gravity.TOP);
+        columns.setBaselineAligned(false);
+        double total = 0;
+        for (final Household.Person p : people) {
+            final double now = Household.amount(app.store, p.id, recipe);
+            total += now;
+            LinearLayout column = ui.column();
+            column.setBackground(ui.fill(Ui.CARD, 18));
+            column.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(12));
+            TextView name = ui.medium(app.who(p).equals("You") ? "You (" + p.name + ")" : p.name, 15, Ui.TEXT);
+            name.setGravity(Gravity.CENTER);
+            name.setSingleLine();
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            column.addView(name, Ui.match());
+            if (unit == Household.ROUGH) {
+                for (int i = 0; i < Household.ROUGH_AMOUNTS.length; i++) {
+                    final double amount = Household.ROUGH_AMOUNTS[i];
+                    String label = Household.ROUGH_NAMES[i];
+                    TextView chip = ui.chip(Character.toUpperCase(label.charAt(0)) + label.substring(1),
+                            Math.abs(now - amount) < 1e-6, new View.OnClickListener() {
+                                public void onClick(View v) {
+                                    setPortion(box, recipe, people, changed, p, amount);
+                                }
+                            });
+                    chip.setContentDescription(p.name + " " + label);
+                    column.addView(chip, spaced(8));
                 }
-            });
-            chip.setContentDescription(p.name + " " + label);
-            cells.add(chip);
+            } else {
+                final double step = unit == Household.COUNT ? 1 : 0.5;
+                final double most = unit == Household.COUNT ? 15 : 6;
+                TextView number = ui.medium(Household.say(now, recipe), 34, Ui.TEXT);
+                number.setGravity(Gravity.CENTER);
+                column.addView(number, spaced(6));
+                TextView word = ui.text(Household.unitWord(now, recipe), 13, Ui.MUTED);
+                word.setGravity(Gravity.CENTER);
+                column.addView(word, Ui.match());
+                LinearLayout buttons = ui.row();
+                buttons.setGravity(Gravity.CENTER);
+                TextView less = ui.button("−", false, new View.OnClickListener() {
+                    public void onClick(View v) {
+                        setPortion(box, recipe, people, changed, p, Math.max(0, now - step));
+                    }
+                });
+                less.setContentDescription(p.name + " less");
+                TextView more = ui.button("+", false, new View.OnClickListener() {
+                    public void onClick(View v) {
+                        setPortion(box, recipe, people, changed, p, Math.min(most, now + step));
+                    }
+                });
+                more.setContentDescription(p.name + " more");
+                less.setTextSize(20);
+                more.setTextSize(20);
+                buttons.addView(less);
+                LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                gap.setMargins(ui.dp(16), 0, 0, 0);
+                buttons.addView(more, gap);
+                column.addView(buttons, spaced(8));
+            }
+            LinearLayout.LayoutParams lp = Ui.weight();
+            lp.setMargins(ui.dp(4), 0, ui.dp(4), 0);
+            columns.addView(column, lp);
         }
-        box.addView(ui.grid(cells, 3), Ui.match());
+        box.addView(columns, Ui.match());
+
+        // Less, same and more do not add up to anything you would say, so their total is the ingredient.
+        String cooks = Household.cooks(total, recipe);
+        String sum = unit == Household.ROUGH ? "" : Household.say(total, recipe) + " "
+                + Household.unitWord(total, recipe);
+        if (!cooks.isEmpty()) sum += (sum.isEmpty() ? "" : ", ") + "about " + cooks;
+        if (!sum.isEmpty()) {
+            TextView t = ui.medium("Total: " + sum, 16, Ui.TEXT);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, ui.dp(16), 0, ui.dp(4));
+            box.addView(t, Ui.match());
+        }
+    }
+
+    private void setPortion(LinearLayout box, Recipe recipe, List<Household.Person> people, boolean[] changed,
+                            Household.Person p, double amount) {
+        try {
+            Household.setAmount(app.store, p.id, recipe, amount);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        changed[0] = true;
+        drawPortions(box, recipe, people, changed);
     }
 
     private void copyLastWeek() {

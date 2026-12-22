@@ -65,8 +65,11 @@ tap "who eats" && shot 17-who-eats && $adb shell input keyevent BACK && sleep 2 
 tapText "Dal tadka" && shot 18-dish-menu || true
 $adb shell input keyevent BACK; sleep 2
 $adb shell input swipe 540 1600 540 900 500; sleep 3
-tapText "Paneer bhurji" && tapText "Portions" && shot 19-portions && tap "Asha Large" && shot 20-portions-changed \
+tapText "Roti" && tapText "Portions" && shot 19-portions-roti && tap "Asha more" && shot 20-roti-changed \
     && tapText "Done" && shot 21-week-after || true
+tapText "Paneer bhurji" && tapText "Portions" && shot 22-portions-katori && tapText "Done" || true
+$adb shell input swipe 540 600 540 2000 300; sleep 3
+tapText "Poha" && tapText "Portions" && shot 23-portions-rough && tapText "Done" || true
 $adb shell input swipe 540 600 540 2000 300; sleep 3
 # Recipes: the list, one dish opened, and its menu.
 tap "Recipes" && shot 8-recipes || true

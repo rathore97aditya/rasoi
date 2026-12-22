@@ -32,7 +32,8 @@ public class Sample {
         store.saveExtra(null, IngredientParser.parse("2 l milk"), false);
         // Made-up names, one smaller portion, and a dinner only one of them eats at home.
         Household.setNames(store, "Asha", "Ravi");
-        Household.setPortion(store, "person:2", "seed-dal", 0.75);
+        Household.setAmount(store, "person:2", store.recipe("seed-dal"), 1.5);
+        Household.setAmount(store, "person:2", store.recipe("seed-roti"), 2);
         Household.setEaters(store, today, "D", "person:1");
         Files.write(Paths.get(args[0]), store.save().getBytes(StandardCharsets.UTF_8));
     }
