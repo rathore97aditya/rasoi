@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Pictures for dishes and groceries: your own photo if you chose one, else a free-licence one from
- * Wikipedia kept on the phone, else an emoji. Nothing here is synced or needed for the app to work.
+ * Wikimedia kept on the phone, else an emoji. Nothing here is synced or needed for the app to work.
  */
 final class Images {
     /** Wikimedia asks every app to say what it is. No personal details in it. */
@@ -115,15 +115,30 @@ final class Images {
         return new File(folder, "web-" + key + ".img");
     }
 
+    /**
+     * What the web copy of a name is kept under. A hand-picked file is part of it, so a new pick
+     * replaces the picture a phone already has.
+     */
+    private static String webKey(String name) {
+        String key = Photos.key(name), pick = Photos.pick(name);
+        return pick == null ? key : key + "~" + Integer.toHexString(pick.hashCode());
+    }
+
+    /** The web copy to show: the current one, else the one this phone had before it. */
+    private File shown(String name) {
+        File now = web(webKey(name));
+        return now.exists() ? now : web(Photos.key(name));
+    }
+
     boolean hasOwn(String name) {
         return own(Photos.key(name)).exists();
     }
 
     /** "Artist, licence" for a photo from the web, or empty. */
     String credit(String name) {
-        String key = Photos.key(name);
-        if (own(key).exists() || !web(key).exists()) return "";
-        return prefs.getString("credit:" + key, "");
+        if (own(Photos.key(name)).exists() || !shown(name).exists()) return "";
+        String kept = shown(name).equals(web(webKey(name))) ? webKey(name) : Photos.key(name);
+        return prefs.getString("credit:" + kept, "");
     }
 
     /** One line for every web photo on this phone, for the credits list. */
@@ -155,11 +170,10 @@ final class Images {
             queue.add(view);
             return;
         }
-        final boolean local = own(key).exists() || web(key).exists();
-        if (!local && (!fromWeb() || System.currentTimeMillis() < offlineUntil
-                || System.currentTimeMillis() - prefs.getLong("none:" + key, 0) < ASK_AGAIN)) {
-            return;
-        }
+        final String web = webKey(name);
+        final boolean ask = fromWeb() && System.currentTimeMillis() >= offlineUntil
+                && System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
+        if (!ask && !own(key).exists() && !shown(name).exists()) return;
         queue = new ArrayList<ImageView>();
         queue.add(view);
         waiting.put(key, queue);
@@ -167,15 +181,20 @@ final class Images {
             public void run() {
                 Bitmap found = null;
                 try {
-                    if (!own(key).exists() && !web(key).exists() && System.currentTimeMillis() >= offlineUntil) {
-                        download(name, key);
+                    if (ask && !own(key).exists() && !web(web).exists()
+                            && System.currentTimeMillis() >= offlineUntil) {
+                        download(name, web);
                     }
-                    File file = own(key).exists() ? own(key) : web(key);
-                    if (file.exists()) found = decode(file, 500);
                 } catch (IOException e) {
                     offlineUntil = System.currentTimeMillis() + 60000;
                 } catch (Exception e) {
-                    // An answer we could not read; the emoji stays.
+                    // An answer we could not read; the old picture or the emoji stays.
+                }
+                try {
+                    File file = own(key).exists() ? own(key) : shown(name);
+                    if (file.exists()) found = decode(file, 500);
+                } catch (Exception e) {
+                    // A file we could not read; the emoji stays.
                 }
                 final Bitmap b = found;
                 main.post(new Runnable() {
@@ -191,18 +210,25 @@ final class Images {
     }
 
     private void download(String name, String key) throws Exception {
-        // The article with that very name is the safest match; search only when there is none.
-        String title = Photos.title(name);
-        Photos.Found found = Photos.parse(text(Photos.titleUrl(title != null ? title : name)));
-        if (found == null) found = Photos.parse(text(Photos.searchUrl(name + " food")));
-        if (found == null) {
-            prefs.edit().putLong("none:" + key, System.currentTimeMillis()).apply();
-            return;
-        }
+        Photos.Found found = null;
         String credit = "";
-        if (!found.file.isEmpty()) credit = Photos.parseCredit(text(Photos.creditUrl(found.file)));
-        // A photo we cannot credit is not used.
+        String pick = Photos.pick(name);
+        if (pick != null) {
+            String answer = text(Photos.pickUrl(pick));
+            found = Photos.parsePick(answer, pick);
+            if (found != null) credit = Photos.pickCredit(answer, pick);
+        }
+        // No pick, or the picked file is gone: the article with that very name, else a search.
         if (credit.isEmpty()) {
+            String title = Photos.title(name);
+            found = Photos.parse(text(Photos.titleUrl(title != null ? title : name)));
+            if (found == null) found = Photos.parse(text(Photos.searchUrl(name + " food")));
+            if (found != null && !found.file.isEmpty()) {
+                credit = Photos.parseCredit(text(Photos.creditUrl(found.file)));
+            }
+        }
+        // A photo we cannot credit is not used.
+        if (found == null || credit.isEmpty()) {
             prefs.edit().putLong("none:" + key, System.currentTimeMillis()).apply();
             return;
         }
@@ -212,7 +238,16 @@ final class Images {
         }
         prefs.edit().putString("credit:" + key, credit).putString("name:" + key, name)
                 .putString("page:" + key, "https://commons.wikimedia.org/wiki/File:" + Uri.encode(found.file)).apply();
-        if (!part.renameTo(web(key))) part.delete();
+        if (!part.renameTo(web(key))) {
+            part.delete();
+            return;
+        }
+        // The picture a phone had before this pick is not needed any more.
+        String old = Photos.key(name);
+        if (!old.equals(key)) {
+            web(old).delete();
+            prefs.edit().remove("credit:" + old).remove("name:" + old).remove("page:" + old).apply();
+        }
     }
 
     private static String text(String url) throws IOException {

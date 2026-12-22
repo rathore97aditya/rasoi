@@ -8,8 +8,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Which picture goes with a dish or a grocery. Photos come from Wikipedia, limited to free-licence
- * files; an emoji stands in until one has arrived, or when there is none.
+ * Which picture goes with a dish or a grocery. The starting dishes have a file picked by hand on
+ * Wikimedia Commons; other names are looked up on Wikipedia, limited to free-licence files. An
+ * emoji stands in until a picture has arrived, or when there is none.
  */
 public final class Photos {
     private Photos() { }
@@ -34,6 +35,28 @@ public final class Photos {
             {"idli batter", "Idli"}, {"curry leaves", "Curry tree"}, {"orange", "Orange (fruit)"},
             {"masoor dal", "Lentil"}, {"urad dal", "Vigna mungo"}, {"cream", "Cream"}};
 
+    /**
+     * One picture per starting dish, each chosen by looking at it. All are free-licence files on
+     * Wikimedia Commons. The phone fetches a 500 pixel wide copy, so nothing is added to the app.
+     */
+    private static final String[][] PICKS = {
+            {"poha", "Poha, a snack made of flattened rice.jpg"},
+            {"vegetable upma", "Upma South India.JPG"},
+            {"besan chilla", "Gram flour Chilla (Besan ka Cheela).JPG"},
+            {"aloo paratha with curd", "Aloor paratha.jpg"},
+            {"idli or dosa (ready batter)", "Idli at Udupi Upahar, Wilson Garden, Bangalore (2025-09-19).jpg"},
+            {"fruit and curd oats", "Muesli, Fresh Fruit, Honey & Yogurt (9646801012).jpg"},
+            {"dal tadka", "Dal tadka with hot chilli.jpg"},
+            {"rajma", "Rajmamasala.jpg"},
+            {"chole", "Choleindia.jpg"},
+            {"jeera rice", "Jeera Rice (only).jpg"},
+            {"roti", "Ruti (\u09b0\u09c1\u099f\u09bf).jpg"},
+            {"paneer bhurji", "Paneer Bhurji.jpg"},
+            {"aloo gobi", "Aloo gobi.jpg"},
+            {"moong dal khichdi", "MoongDal Khichdi.jpg"},
+            {"curd rice", "Curd rice in ICH Bhopal.jpg"},
+    };
+
     public static final class Found {
         public final String url, file;
 
@@ -55,6 +78,43 @@ public final class Photos {
         return null;
     }
 
+    /** The file picked for this name on Wikimedia Commons, or null. */
+    public static String pick(String name) {
+        String key = key(name);
+        for (String[] p : PICKS) if (key(p[0]).equals(key)) return p[1];
+        return null;
+    }
+
+    /** Asks for a phone-sized copy of one Commons file, with who took it and its licence. */
+    public static String pickUrl(String file) {
+        return COMMONS + "&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=500"
+                + "&iiextmetadatafilter=Artist%7CLicenseShortName&titles=" + encode("File:" + file);
+    }
+
+    /** The answer to {@link #pickUrl}, or null if the file is gone. */
+    public static Found parsePick(String json, String file) throws JSONException {
+        JSONObject page = firstPage(json);
+        JSONArray info = page == null ? null : page.optJSONArray("imageinfo");
+        if (info == null || info.length() == 0) return null;
+        String url = info.getJSONObject(0).optString("thumburl");
+        if (!wikimedia(url)) return null;
+        return new Found(url, file);
+    }
+
+    /** The credit for a picked file, with the author filled in where Commons names them only in words. */
+    public static String pickCredit(String json, String file) throws JSONException {
+        String credit = parseCredit(json);
+        if (file.equals("Aloo gobi.jpg") && !credit.isEmpty() && credit.indexOf(", ") < 0) {
+            return "Paul Goyette, " + credit;
+        }
+        return credit;
+    }
+
+    /** Originals live on one Wikimedia server and resized copies on another. */
+    private static boolean wikimedia(String url) {
+        return url.startsWith("https://upload.wikimedia.org/") || url.startsWith("https://thumb.wikimedia.org/");
+    }
+
     /** Asks for the article with exactly this name. */
     public static String titleUrl(String title) {
         return WIKI + "&redirects=1&prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=500&pilicense=free"
@@ -73,8 +133,8 @@ public final class Photos {
         JSONObject thumbnail = page.optJSONObject("thumbnail");
         if (thumbnail == null) return null;
         String url = thumbnail.optString("source");
-        // Only Wikimedia's own image server, whatever the answer says.
-        if (!url.startsWith("https://upload.wikimedia.org/")) return null;
+        // Only Wikimedia's own image servers, whatever the answer says.
+        if (!wikimedia(url)) return null;
         return new Found(url, page.optString("pageimage"));
     }
 

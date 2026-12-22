@@ -70,11 +70,13 @@ list you check before `Shopping.addToPantry` changes anything.
   go to Google, and on the free tier it may use them to improve its products. Requests are sent with
   `store: false`.
 
-## Pictures (0.5.11)
-`Photos` (plain Java, tested) decides what to ask Wikipedia and reads the answer; `Images` caches.
-Only free-licence page images are requested and each is credited. None are stored in this repository,
-so the download stays the same size and new dishes get pictures too. Offline, or with fetching
-switched off, an emoji stands in. Your own photo replaces the web one on that phone only.
+## Pictures (0.5.11, hand-picked dishes later)
+`Photos` (plain Java, tested) decides what to ask for and reads the answer; `Images` caches.
+The starting dishes each have one Wikimedia Commons file, chosen by looking at it. Other names use
+the free-licence picture of their Wikipedia article. The phone fetches a 500 pixel wide copy and each
+picture is credited. None are stored in this repository, so the download stays the same size and
+new dishes get pictures too. Offline, or with fetching switched off, an emoji stands in (or the
+picture the phone already had). Your own photo replaces the web one on that phone only.
 
 ## Sync options
 1. **Google Sheet + Apps Script (picked).** Free, no server, no Google Cloud project, and Claude can

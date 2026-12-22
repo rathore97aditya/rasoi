@@ -12,7 +12,7 @@ phone, with every row listed and fees and non-food unticked. Pictures are read o
 ML Kit) or, if you choose and add your own key, by Gemini.
 
 Dishes and groceries show as picture cards with "ADD +" and "− +". Photos are free-licence ones
-fetched from Wikipedia the first time and kept on the phone (credits under Sync), or your own.
+fetched from Wikimedia the first time and kept on the phone (hand-picked for the starting dishes, credits under Sync), or your own.
 
 A recipe can hold a YouTube link and an Instagram reel link: paste them, or share the video to Rasoi
 and pick the recipe. They sync to the other phone. Without a YouTube link, a button searches YouTube

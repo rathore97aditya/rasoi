@@ -475,6 +475,29 @@ public class CoreTest {
                 + "\"Artist\":{\"value\":\"<a href='x'>A Cook</a>\"},\"LicenseShortName\":{\"value\":\"CC BY 4.0\"}}}]}]}}");
         check(credit.equals("A Cook, CC BY 4.0"), credit);
         check(Photos.emoji("paneer bhurji").equals("🧀") && Photos.emoji("qqq").equals("🍽️"), "emoji");
+
+        Store starters = new Store();
+        Seed.apply(starters);
+        for (Recipe r : starters.recipes()) check(Photos.pick(r.name) != null, "picked photo for " + r.name);
+        check(Photos.pick("POHA").equals(Photos.pick("poha")) && Photos.pick("Kadhi") == null, "picks by name");
+        check(Photos.pickUrl("A & B.jpg").endsWith("titles=File%3AA+%26+B.jpg")
+                && Photos.pickUrl("a").contains("iiurlwidth=500"), "a small copy is asked for");
+        String picked = "{\"query\":{\"pages\":[{\"imageinfo\":[{\"thumburl\":"
+                + "\"https://upload.wikimedia.org/t/500px-a.jpg\",\"extmetadata\":{"
+                + "\"LicenseShortName\":{\"value\":\"CC0\"}}}]}]}}";
+        check(Photos.parsePick(picked, "A.jpg").url.endsWith("500px-a.jpg")
+                && Photos.parseCredit(picked).equals("CC0"), "picked file read");
+        check(Photos.parsePick("{\"query\":{\"pages\":[{\"missing\":true}]}}", "A.jpg") == null, "file gone");
+        check(Photos.parsePick(picked.replace("upload.wikimedia.org", "example.com"), "A.jpg") == null,
+                "other hosts refused for picks");
+        String resized = picked.replace("upload.wikimedia.org", "thumb.wikimedia.org");
+        check(Photos.parsePick(resized, "A.jpg").url.startsWith("https://thumb.wikimedia.org/"), "resized copies");
+        check(Photos.parse("{\"query\":{\"pages\":[{\"thumbnail\":{\"source\":"
+                + "\"https://thumb.wikimedia.org/a.jpg\"}}]}}") != null, "resized article pictures");
+        check(Photos.parse("{\"query\":{\"pages\":[{\"thumbnail\":{\"source\":"
+                + "\"https://thumb.wikimedia.org.example.com/a.jpg\"}}]}}") == null, "look-alike refused");
+        check(Photos.pickCredit(picked, "Aloo gobi.jpg").equals("Paul Goyette, CC0")
+                && Photos.pickCredit(picked, "A.jpg").equals("CC0"), "author filled in");
     }
 
     // ---- recipe videos ----
