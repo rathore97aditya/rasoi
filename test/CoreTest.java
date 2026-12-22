@@ -853,6 +853,38 @@ public class CoreTest {
         return p;
     }
 
+    static void removingAndSnacks() throws Exception {
+        String today = "2026-12-22", week = "2026-12-21";
+        Store mine = new Store();
+        Seed.apply(mine);
+        PlanEntry rice = dish(mine, today, "L", "seed-rice");
+        int recipes = mine.recipes().size(), withRice = GroceryPlanner.build(mine, week).size();
+        check(withRice > 0, "a dish asks for groceries");
+        Store other = new Store();
+        other.merge(mine.toArray());
+
+        mine.delete(rice.id);
+        check(mine.plan(today, today).isEmpty() && GroceryPlanner.build(mine, week).isEmpty(), "removed, so nothing to buy");
+        check(mine.recipes().size() == recipes, "the recipe stays");
+        other.merge(mine.toArray());
+        check(other.plan(today, today).isEmpty(), "the other phone loses it too");
+
+        mine.savePlan(rice);
+        check(mine.plan(today, today).size() == 1 && GroceryPlanner.build(mine, week).size() == withRice, "undo");
+        other.merge(mine.toArray());
+        check(other.plan(today, today).size() == 1, "undo reaches the other phone");
+
+        mine.delete(rice.id);
+        PlanEntry snack = dish(mine, today, "S", "seed-rice");
+        check(GroceryPlanner.build(mine, week).size() == withRice, "a snack is bought for");
+        check(next(mine, today, 7).equals(today + " B") && next(mine, today, 23).equals("2026-12-23 B"),
+                "a snack is never the next meal");
+        Cooking.cook(mine, snack);
+        check(Cooking.isCooked(mine, snack.id), "a snack can be ticked");
+        other.merge(mine.toArray());
+        check(other.plan(today, today).get(0).meal.equals("S"), "snack syncs");
+    }
+
     static void demo() throws Exception {
         for (String today : new String[] {"2026-12-21", "2026-12-23", "2026-12-27"}) {
             Store d = Demo.sample(today);
@@ -946,6 +978,7 @@ public class CoreTest {
         demo();
         basket();
         nextMeal();
+        removingAndSnacks();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
         check(i.qty == 200 && i.unit.equals("g") && i.name.equals("paneer"), "200g");

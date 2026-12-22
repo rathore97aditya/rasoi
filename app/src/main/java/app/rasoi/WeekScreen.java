@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,12 +23,15 @@ import app.rasoi.core.Seed;
 import app.rasoi.core.Suggester;
 import app.rasoi.core.Videos;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
 /** Today open with each meal's main course and sides; the other days one line each. */
 final class WeekScreen {
     private static final String[] MEALS = {"B", "L", "D"};
+    /** A snack belongs to a day, not to one of its meals, so it is never the next meal. */
+    private static final String SNACK = "S";
     static final String[] MEAL_NAMES = {"Breakfast", "Lunch", "Dinner"};
 
     private final MainActivity app;
@@ -154,6 +158,9 @@ final class WeekScreen {
             if (first.isEmpty() && !dishes.isEmpty()) first = name(dishes.get(0), recipe(dishes.get(0)));
             if (!first.isEmpty()) line.append(line.length() == 0 ? "" : "  ·  ").append(first);
         }
+        for (PlanEntry e : in(plan, date, SNACK)) {
+            line.append(line.length() == 0 ? "" : "  ·  ").append(name(e, recipe(e)));
+        }
         TextView summary = ui.text(line.length() == 0 ? "Nothing planned" : line.toString(), 14,
                 line.length() == 0 ? Ui.MUTED : Ui.TEXT);
         summary.setMaxLines(1);
@@ -211,7 +218,9 @@ final class WeekScreen {
             }
         }
 
-        if (!empty.isEmpty()) {
+        boolean snacked = !in(plan, date, SNACK).isEmpty();
+        if (snacked) snacks(card, date, plan);
+        if (!empty.isEmpty() || !snacked) {
             LinearLayout add = ui.row();
             for (final int m : empty) {
                 final String meal = MEALS[m], slot = slot(date, m);
@@ -219,12 +228,13 @@ final class WeekScreen {
                     public void onClick(View v) { pickDish(date, meal, slot); }
                 });
                 chip.setContentDescription("add " + slot);
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                p.setMargins(0, 0, ui.dp(8), 0);
-                add.addView(chip, p);
+                add.addView(chip, beside());
             }
-            card.addView(add, spaced(12));
+            if (!snacked) add.addView(snackChip(date), beside());
+            HorizontalScrollView fit = new HorizontalScrollView(app);
+            fit.setHorizontalScrollBarEnabled(false);
+            fit.addView(add);
+            card.addView(fit, spaced(12));
         }
         return card;
     }
@@ -239,17 +249,131 @@ final class WeekScreen {
                 meal(block, date, m, dishes);
                 card.addView(block, Ui.match());
             } else {
-                card.addView(drawer(date, m, dishes, plan), spaced(8));
+                card.addView(drawer(date, MEALS[m], MEAL_NAMES[m], dishes, plan), spaced(8));
             }
+        }
+        if (in(plan, date, SNACK).isEmpty()) {
+            LinearLayout add = ui.row();
+            add.addView(snackChip(date), beside());
+            card.addView(add, spaced(10));
+        } else {
+            snacks(card, date, plan);
         }
     }
 
-    private View drawer(final String date, final int m, List<PlanEntry> dishes, List<PlanEntry> plan) {
+    private LinearLayout.LayoutParams beside() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.setMargins(0, 0, ui.dp(8), 0);
+        return p;
+    }
+
+    private View snackChip(final String date) {
+        TextView chip = chip("+ Snack", new View.OnClickListener() {
+            public void onClick(View v) { pickDish(date, SNACK, snackSlot(date)); }
+        });
+        chip.setContentDescription("add " + snackSlot(date));
+        chip.setTag("t-snack");
+        return chip;
+    }
+
+    private static String snackSlot(String date) {
+        return Dates.label(date, "EEE") + " snack";
+    }
+
+    /** The day's snacks: folded to a line on the day of the next meal until tapped. */
+    private void snacks(LinearLayout card, final String date, List<PlanEntry> plan) {
+        final List<PlanEntry> dishes = in(plan, date, SNACK);
+        if (date.equals(app.focusDate) && !app.openMeals.contains(date + "|" + SNACK)) {
+            card.addView(drawer(date, SNACK, "Snacks", dishes, plan), spaced(8));
+            return;
+        }
+        LinearLayout head = ui.row();
+        title(head, date, SNACK, "Snacks", snackSlot(date));
+        if (dishes.size() > 1) head.addView(bin("snacks", dishes, "Snacks removed"), size(40));
+        head.addView(plus(snackSlot(date), date, SNACK), size(40));
+        card.addView(head, spaced(8));
+        for (PlanEntry e : dishes) card.addView(dishRow(date, e, true), spaced(2));
+    }
+
+    private LinearLayout.LayoutParams size(int dp) {
+        return new LinearLayout.LayoutParams(ui.dp(dp), ui.dp(dp));
+    }
+
+    private View plus(final String slot, final String date, final String meal) {
+        ImageView plus = ui.icon(R.drawable.ic_add, Ui.PRIMARY);
+        plus.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
+        plus.setBackground(ui.pressable(ui.fill(Ui.CARD, 20), 20));
+        plus.setContentDescription("add to " + slot);
+        plus.setTag("t-plus");
+        plus.setFocusable(true);
+        plus.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { pickDish(date, meal, slot); }
+        });
+        return plus;
+    }
+
+    /** A quiet bin. It removes from this day only, and offers Undo instead of asking first. */
+    private View bin(String what, final List<PlanEntry> entries, final String said) {
+        ImageView bin = ui.icon(R.drawable.ic_delete, Ui.MUTED);
+        bin.setPadding(ui.dp(9), ui.dp(9), ui.dp(9), ui.dp(9));
+        bin.setBackground(ui.pressable(ui.fill(Ui.CARD, 20), 20));
+        bin.setContentDescription("remove " + what);
+        bin.setTag("t-bin");
+        bin.setFocusable(true);
+        bin.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { remove(new ArrayList<PlanEntry>(entries), said); }
+        });
+        return bin;
+    }
+
+    /** Takes dishes off the plan. To buy and the other phone follow; the recipes stay. */
+    private void remove(final List<PlanEntry> entries, String said) {
+        for (PlanEntry e : entries) app.store.delete(e.id);
+        app.changed();
+        app.offerUndo(said, new Runnable() {
+            public void run() {
+                try {
+                    for (PlanEntry e : entries) app.store.savePlan(e);
+                } catch (org.json.JSONException e) {
+                    throw new IllegalStateException(e);
+                }
+                app.changed();
+            }
+        });
+    }
+
+    /** The name of a meal or of the snacks; on the day of the next meal a tap folds it away again. */
+    private void title(LinearLayout head, final String date, final String meal, String label, String slot) {
+        TextView title = ui.medium(label, 13, Ui.PRIMARY);
+        if (!date.equals(app.focusDate)) {
+            head.addView(title, Ui.weight());
+            return;
+        }
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.setMinHeight(ui.dp(40));
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_collapse, 0);
+        title.setCompoundDrawableTintList(ColorStateList.valueOf(Ui.MUTED));
+        title.setContentDescription("fold away " + slot);
+        title.setFocusable(true);
+        title.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                app.openMeals.remove(date + "|" + meal);
+                app.redraw();
+            }
+        });
+        head.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        head.addView(new View(app), new LinearLayout.LayoutParams(0, 1, 1f));
+    }
+
+    private View drawer(final String date, final String code, String label, List<PlanEntry> dishes,
+            List<PlanEntry> plan) {
         LinearLayout row = ui.row();
         row.setMinimumHeight(ui.dp(52));
         row.setPadding(ui.dp(12), ui.dp(6), ui.dp(8), ui.dp(6));
         row.setBackground(ui.pressable(ui.fill(Ui.BACKGROUND, 14), 14));
-        TextView name = ui.medium(MEAL_NAMES[m], 13, Ui.PRIMARY);
+        TextView name = ui.medium(label, 13, Ui.PRIMARY);
         name.setMinWidth(ui.dp(76));
         row.addView(name);
 
@@ -257,7 +381,7 @@ final class WeekScreen {
         List<PlanEntry> ordered = mains(dishes);
         for (PlanEntry e : dishes) if (e.isSide(recipe(e))) ordered.add(e);
         for (PlanEntry e : ordered) line.append(line.length() == 0 ? "" : ", ").append(name(e, recipe(e)));
-        if (Household.NOBODY.equals(Household.eaters(app.store, date, MEALS[m]))) {
+        if (Household.NOBODY.equals(Household.eaters(app.store, date, code))) {
             line.setLength(0);
             line.append("Eating out");
         }
@@ -267,16 +391,16 @@ final class WeekScreen {
         summary.setEllipsize(TextUtils.TruncateAt.END);
         summary.setPadding(0, 0, ui.dp(6), 0);
         row.addView(summary, Ui.weight());
-        if (NextMeal.cooked(app.store, plan, MEALS[m])) {
+        if (NextMeal.cooked(app.store, plan, code)) {
             row.addView(ui.icon(R.drawable.ic_check, Ui.PRIMARY),
                     new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
         }
         row.addView(ui.icon(R.drawable.ic_expand, Ui.MUTED), new LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)));
-        row.setContentDescription("show " + MEAL_NAMES[m] + ": " + summary.getText());
+        row.setContentDescription("show " + label + ": " + summary.getText());
         row.setFocusable(true);
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                app.openMeals.add(date + "|" + MEALS[m]);
+                app.openMeals.add(date + "|" + code);
                 app.redraw();
             }
         });
@@ -287,28 +411,7 @@ final class WeekScreen {
     private void meal(LinearLayout card, final String date, int m, List<PlanEntry> dishes) {
         final String meal = MEALS[m], slot = slot(date, m);
         LinearLayout head = ui.row();
-        TextView title = ui.medium(MEAL_NAMES[m], 13, Ui.PRIMARY);
-        if (date.equals(app.focusDate)) {
-            // On the day of the next meal, the name folds its meal away again.
-            title.setGravity(Gravity.CENTER_VERTICAL);
-            title.setMinHeight(ui.dp(40));
-            title.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_collapse, 0);
-            title.setCompoundDrawableTintList(ColorStateList.valueOf(Ui.MUTED));
-            title.setContentDescription("fold away " + slot);
-            title.setFocusable(true);
-            title.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    app.openMeals.remove(date + "|" + meal);
-                    app.redraw();
-                }
-            });
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            head.addView(title, tp);
-            head.addView(new View(app), new LinearLayout.LayoutParams(0, 1, 1f));
-        } else {
-            head.addView(title, Ui.weight());
-        }
+        title(head, date, meal, MEAL_NAMES[m], slot);
         final List<Household.Person> people = Household.people(app.store);
         final String eaters = people.isEmpty() ? "" : Household.eaters(app.store, date, meal);
         String mood = "";
@@ -331,16 +434,10 @@ final class WeekScreen {
             who.setTag("t-who");
             head.addView(who);
         }
-        ImageView plus = ui.icon(R.drawable.ic_add, Ui.PRIMARY);
-        plus.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
-        plus.setBackground(ui.pressable(ui.fill(Ui.CARD, 20), 20));
-        plus.setContentDescription("add to " + slot);
-        plus.setTag("t-plus");
-        plus.setFocusable(true);
-        plus.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { pickDish(date, meal, slot); }
-        });
-        head.addView(plus, new LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)));
+        if (dishes.size() > 1) {
+            head.addView(bin(slot, dishes, MEAL_NAMES[m] + " removed"), size(40));
+        }
+        head.addView(plus(slot, date, meal), size(40));
         card.addView(head, spaced(8));
         if (!mood.isEmpty()) card.addView(ui.text(mood, 12, Ui.PRIMARY));
         if (dishes.isEmpty()) {
@@ -405,6 +502,7 @@ final class WeekScreen {
             if (!each.isEmpty()) words.addView(ui.text(each, 12, Ui.MUTED));
         }
         row.addView(words, Ui.weight());
+        row.addView(bin(name, Collections.singletonList(entry), name + " removed"), size(36));
         // One tap for today and earlier; future meals can be marked from the dish menu.
         if (recipe != null && (cooking || cooked) && date.compareTo(Dates.today()) <= 0) {
             row.addView(tick(entry, name, cooked), new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
@@ -512,13 +610,16 @@ final class WeekScreen {
     /** Everyday sides as one-tap chips, then picture cards of main courses, this meal's first. */
     void pickDish(final String date, final String meal, final String slot) {
         final Sheet sheet = new Sheet(app, "Add to " + slot);
+        boolean snack = meal.equals(SNACK);
         LinearLayout quick = ui.row();
-        quick(quick, sheet, "★ Suggest", new Runnable() {
-            public void run() { suggestOne(date, meal, slot, System.currentTimeMillis()); }
-        });
-        quick(quick, sheet, "Eating out", new Runnable() {
-            public void run() { add(date, meal, "", "Eating out or ordering in"); }
-        });
+        if (!snack) {
+            quick(quick, sheet, "★ Suggest", new Runnable() {
+                public void run() { suggestOne(date, meal, slot, System.currentTimeMillis()); }
+            });
+            quick(quick, sheet, "Eating out", new Runnable() {
+                public void run() { add(date, meal, "", "Eating out or ordering in"); }
+            });
+        }
         quick(quick, sheet, "Type it", new Runnable() {
             public void run() { typeDish(date, meal, false); }
         });
@@ -526,14 +627,16 @@ final class WeekScreen {
         sheet.body.addView(quick, Ui.match());
 
         sideChips(sheet, date, meal);
+        // Breakfast dishes are the light ones, so they lead the list of snacks.
+        String like = snack ? "B" : meal;
         List<Recipe> suited = new ArrayList<Recipe>(), others = new ArrayList<Recipe>();
         List<Recipe> staples = new ArrayList<Recipe>();
         for (Recipe r : app.store.recipes()) {
-            if (!r.side) (r.meals.contains(meal) ? suited : others).add(r);
+            if (!r.side) (r.meals.contains(like) ? suited : others).add(r);
             else if (!r.underSides()) staples.add(r);
         }
-        sheet.body.addView(ui.heading("Main course"));
-        chips(sheet, date, meal, staples);
+        sheet.body.addView(ui.heading(snack ? "Light dishes" : "Main course"));
+        if (!snack) chips(sheet, date, meal, staples);
         dishes(sheet, date, meal, null, suited);
         dishes(sheet, date, meal, "Other dishes", others);
         sheet.show();
@@ -565,7 +668,7 @@ final class WeekScreen {
         }
         sides.addAll(rest);
         if (sides.isEmpty()) return;
-        sheet.body.addView(ui.heading("Sides"));
+        sheet.body.addView(ui.heading(meal.equals(SNACK) ? "Quick" : "Sides"));
         chips(sheet, date, meal, sides);
         sheet.body.getChildAt(sheet.body.getChildCount() - 1).setTag("t-sides");
     }
@@ -723,12 +826,13 @@ final class WeekScreen {
         final EditText input = ui.input(side ? "e.g. Pickle, papad" : "e.g. Leftovers", "");
         input.setSingleLine();
         AlertDialog.Builder ask = new AlertDialog.Builder(app)
-                .setTitle(side ? "Which side?" : "What is the meal?").setView(input)
+                .setTitle(side ? "Which side?" : meal.equals(SNACK) ? "What is the snack?" : "What is the meal?")
+                .setView(input)
                 .setPositiveButton("Add", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { addTyped(date, meal, input, side); }
                 })
                 .setNegativeButton("Cancel", null);
-        if (!side) {
+        if (!side && !meal.equals(SNACK)) {
             ask.setNeutralButton("Add as side", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int which) { addTyped(date, meal, input, true); }
             });
@@ -747,7 +851,7 @@ final class WeekScreen {
         save(p);
     }
 
-    private void dishMenu(final PlanEntry entry, final Recipe recipe, String name) {
+    private void dishMenu(final PlanEntry entry, final Recipe recipe, final String name) {
         final boolean cooked = Cooking.isCooked(app.store, entry.id);
         final List<Household.Person> people = Household.people(app.store);
         boolean cooking = people.isEmpty()
@@ -765,7 +869,7 @@ final class WeekScreen {
             }
         }
         if (recipe != null && !people.isEmpty()) options.add("Portions");
-        options.add("Remove from this meal");
+        options.add("Remove from this day");
         final String[] labels = options.toArray(new String[0]);
         new AlertDialog.Builder(app).setTitle(name)
                 .setItems(labels, new DialogInterface.OnClickListener() {
@@ -781,10 +885,7 @@ final class WeekScreen {
                         else if (choice.startsWith("Undo")) undoCooked(entry);
                         else if (choice.startsWith("Change") || choice.startsWith("Cooking for")) servings(entry);
                         else if (choice.equals("Portions")) portionSheet(entry, recipe, people);
-                        else {
-                            app.store.delete(entry.id);
-                            app.changed();
-                        }
+                        else remove(Collections.singletonList(entry), name + " removed");
                     }
                 }).show();
     }

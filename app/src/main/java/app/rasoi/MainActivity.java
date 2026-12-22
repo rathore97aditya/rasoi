@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -75,6 +76,9 @@ public class MainActivity extends Activity {
 
     private int tab;
     private ScrollView scroll;
+    /** Where the screen scrolls, above the tabs; the Undo bar sits at its foot. */
+    private FrameLayout middle;
+    private View undoBar;
     private File file;
     SharedPreferences prefs;
     private final Handler handler = new Handler();
@@ -540,7 +544,7 @@ public class MainActivity extends Activity {
 
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
-        FrameLayout middle = new FrameLayout(this);
+        middle = new FrameLayout(this);
         middle.addView(scroll, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
         View plus = plusButton();
@@ -557,6 +561,7 @@ public class MainActivity extends Activity {
         nav.setPadding(ui.dp(2), ui.dp(8), ui.dp(2), ui.dp(8));
         for (int i = 0; i < TABS.length; i++) nav.addView(navItem(i), Ui.weight());
         root.addView(nav, Ui.match());
+        if (undoBar != null) showUndo();
         setContentView(root);
         // Dark icons on the light navigation bar (the flag is from Android 8).
         if (night != Configuration.UI_MODE_NIGHT_YES) {
@@ -614,6 +619,53 @@ public class MainActivity extends Activity {
         build();
     }
 
+    private final Runnable hideUndo = new Runnable() {
+        public void run() { dropUndo(); }
+    };
+
+    /** Says what was removed, with a way back for eight seconds. */
+    void offerUndo(String said, final Runnable undo) {
+        dropUndo();
+        LinearLayout bar = ui.row();
+        bar.setBackground(ui.fill(Ui.TEXT, 14));
+        bar.setPadding(ui.dp(16), ui.dp(4), ui.dp(6), ui.dp(4));
+        bar.setElevation(ui.dp(4));
+        bar.setClickable(true);
+        TextView what = ui.text(said, 14, Ui.BACKGROUND);
+        what.setMaxLines(2);
+        bar.addView(what, Ui.weight());
+        TextView back = ui.medium("UNDO", 14, Ui.BACKGROUND);
+        back.setGravity(Gravity.CENTER);
+        back.setMinHeight(ui.dp(44));
+        back.setPadding(ui.dp(14), 0, ui.dp(14), 0);
+        back.setContentDescription("undo");
+        back.setFocusable(true);
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                dropUndo();
+                undo.run();
+            }
+        });
+        bar.addView(back);
+        undoBar = bar;
+        showUndo();
+        handler.postDelayed(hideUndo, 8000);
+    }
+
+    private void showUndo() {
+        if (undoBar.getParent() != null) ((ViewGroup) undoBar.getParent()).removeView(undoBar);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        p.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(10));
+        middle.addView(undoBar, p);
+    }
+
+    void dropUndo() {
+        handler.removeCallbacks(hideUndo);
+        if (undoBar != null && undoBar.getParent() != null) ((ViewGroup) undoBar.getParent()).removeView(undoBar);
+        undoBar = null;
+    }
+
     void redraw() {
         final int y = scroll.getScrollY();
         final ScrollView current = scroll;
@@ -660,6 +712,7 @@ public class MainActivity extends Activity {
     }
 
     void startTour(int section) {
+        dropUndo();
         if (tour == null) Tour.start(this, section);
     }
 

@@ -162,6 +162,32 @@ open 10
 shot week-evening-dark
 $adb shell cmd uimode night no; sleep 3
 
+# Removing a dish or a whole meal, with Undo, and adding a snack.
+quick() {
+    $adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+    set -- $($adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 "content-desc=\"$1" \
+        | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*')
+    [ $# -eq 4 ] && $adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+    sleep 1
+}
+dow=$(date -u +%a)
+at 1300 before-delete
+quick "remove Jeera rice" && shot del-1-dish || true
+quick "undo" && sleep 3 && shot del-2-undone || true
+quick "remove $dow lunch" && shot del-3-meal || true
+sleep 9
+shot del-4-bar-gone
+tap "Grocery" && shot del-5-grocery || true
+tap "Week" || true
+tap "add $dow snack" && shot snack-1-picker || true
+tapText "+ Salad" && shot snack-2-added || true
+tap "add to $dow snack" && tapText "Type it" && $adb shell input text 'Chai' && tapText "ADD" && shot snack-3-typed || true
+tap "fold away $dow snack" && shot snack-4-folded || true
+$adb shell cmd uimode night yes; sleep 3
+open 10
+shot snack-5-dark
+$adb shell cmd uimode night no; sleep 3
+
 # The whole tour, a picture of every step, pressing what each hands-on step asks for. Your saved
 # data must come out of it unchanged.
 $adb shell wm size 1080x2340

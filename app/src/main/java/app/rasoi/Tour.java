@@ -98,7 +98,8 @@ final class Tour {
         s.add(new Step(0, 0, false, NONE, "t-tick", "Cooked it",
                 "Tick a dish once it is cooked. Its ingredients come off At home.")
                 .press("t-tick", "tick this dish.", "Ticked. Tapping it again would undo that.", "t-tick"));
-        s.add(new Step(0, 0, false, NONE, "t-plus", "Add a dish", "The + adds a dish to that meal.")
+        s.add(new Step(0, 0, false, NONE, "t-plus", "Add a dish",
+                "The + adds a dish to that meal. The bin on a dish removes it, with Undo. + Snack is for anything in between.")
                 .open("t-plus", "tap the +."));
         s.add(new Step(0, 0, false, PICK_DISH, "t-sides", "Picking a dish",
                 "Sides are one tap. Main courses are below, and you can ask for a suggestion or type anything.")
