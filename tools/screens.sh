@@ -49,6 +49,10 @@ tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && s
 tap "add to" && shot 7-add-picker && $adb shell input keyevent BACK && sleep 2 || true
 tap "Recipes" && shot 8-recipes || true
 tap "Grocery" && shot 9-grocery || true
+# Tick the first two things to buy, look At home, then send one back.
+tap "mark " && tap "mark " && shot 10-ticked && tap "show at home" && shot 11-at-home || true
+tap "untick " && shot 12-after-untick || true
+tap "show to buy" || true
 tap "Week" || true
 $adb shell input swipe 540 1800 540 500 600; sleep 4
 shot 2-week-scrolled

@@ -39,9 +39,9 @@ import java.io.StringWriter;
  * by its own class. Every change goes through changed(): save, redraw, sync soon.
  */
 public class MainActivity extends Activity {
-    private static final String[] TABS = {"Week", "Grocery", "Recipes", "Pantry", "Sync"};
+    private static final String[] TABS = {"Week", "Grocery", "Recipes", "Sync"};
     private static final int[] ICONS = {R.drawable.ic_week, R.drawable.ic_grocery, R.drawable.ic_recipes,
-            R.drawable.ic_pantry, R.drawable.ic_sync};
+            R.drawable.ic_sync};
     private static final int PHOTO = 21, COVER = 22;
 
     Store store;
@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
     /** Light or dark, as the screen was last drawn. */
     private int night;
     /** Half-typed text survives a redraw. */
+    /** Which half of the Grocery tab is open. */
+    boolean atHome;
     String groceryDraft = "";
     String pantryDraft = "";
 
@@ -68,7 +70,7 @@ public class MainActivity extends Activity {
     private String photoFor = "";
     /** The recipe a reel cover is being chosen for. */
     private String coverFor = "";
-    static final int PANTRY = 3;
+    static final int GROCERY = 1;
     private boolean syncing;
     private boolean syncAgain;
     private boolean unsynced;
@@ -102,6 +104,7 @@ public class MainActivity extends Activity {
             tab = state.getInt("tab", 0);
             week = state.getString("week", week);
             day = state.getString("day", "");
+            atHome = state.getBoolean("atHome");
             photoFor = state.getString("photoFor", "");
             coverFor = state.getString("coverFor", "");
         }
@@ -124,6 +127,7 @@ public class MainActivity extends Activity {
         out.putInt("tab", tab);
         out.putString("week", week);
         out.putString("day", day);
+        out.putBoolean("atHome", atHome);
         out.putString("camera", scan.cameraUri);
         out.putString("photoFor", photoFor);
         out.putString("coverFor", coverFor);
@@ -529,12 +533,12 @@ public class MainActivity extends Activity {
 
     /** The floating "+" that adds whatever the tab is about, or null where there is nothing to add. */
     private View plusButton() {
-        String label = tab == 1 || tab == PANTRY ? "Add items" : tab == 2 ? "New recipe" : null;
+        String label = tab == GROCERY ? "Add items" : tab == 2 ? "New recipe" : null;
         if (label == null) return null;
         View b = ui.iconButton(R.drawable.ic_add, label, true, new View.OnClickListener() {
             public void onClick(View v) {
                 if (tab == 2) new RecipeScreen(MainActivity.this).add();
-                else new AddSheet(MainActivity.this, tab == PANTRY).show();
+                else new AddSheet(MainActivity.this, atHome).show();
             }
         });
         b.setMinimumHeight(ui.dp(56));
@@ -570,31 +574,10 @@ public class MainActivity extends Activity {
             case 0: new WeekScreen(this).draw(page); break;
             case 1: new GroceryScreen(this).draw(page); break;
             case 2: new RecipeScreen(this).draw(page); break;
-            case 3: new PantryScreen(this).draw(page); break;
             default: new SyncScreen(this).draw(page); break;
         }
         scroll.removeAllViews();
         scroll.addView(page);
-    }
-
-    /** The arrows and date range at the top of the Week and Grocery tabs. */
-    void weekSwitcher(LinearLayout page) {
-        LinearLayout row = ui.row();
-        row.addView(ui.iconButton(R.drawable.ic_previous, "previous week", new View.OnClickListener() {
-            public void onClick(View v) { week = Dates.plusDays(week, -7); build(); }
-        }));
-        boolean current = week.equals(Dates.weekStart(Dates.today()));
-        TextView label = ui.text(Dates.label(week, "d MMM") + " to " + Dates.label(Dates.plusDays(week, 6), "d MMM")
-                + (current ? "\nThis week" : "\nTap for this week"), 14, Ui.TEXT);
-        label.setGravity(Gravity.CENTER);
-        label.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { week = Dates.weekStart(Dates.today()); build(); }
-        });
-        row.addView(label, Ui.weight());
-        row.addView(ui.iconButton(R.drawable.ic_next, "next week", new View.OnClickListener() {
-            public void onClick(View v) { week = Dates.plusDays(week, 7); build(); }
-        }));
-        page.addView(row, Ui.match());
     }
 
     // ---- small helpers ----

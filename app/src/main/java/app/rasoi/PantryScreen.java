@@ -8,9 +8,12 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.rasoi.core.Basket;
+import app.rasoi.core.Dates;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Item;
@@ -21,7 +24,7 @@ import app.rasoi.core.Units;
 import java.util.ArrayList;
 import java.util.List;
 
-/** What is already at home. */
+/** The "At home" half of the Grocery tab. */
 final class PantryScreen {
     private final MainActivity app;
     private final Ui ui;
@@ -32,6 +35,7 @@ final class PantryScreen {
     }
 
     void draw(LinearLayout page) {
+        justTicked(page);
         page.addView(ui.heading("Add what you bought"));
         LinearLayout row = ui.row();
         final EditText input = ui.input("e.g. 2 kg aloo, 1 kg tamatar", app.pantryDraft);
@@ -78,17 +82,53 @@ final class PantryScreen {
         page.addView(ui.text("Invoice takes a PDF or an order screenshot. You can also share either one "
                 + "from Blinkit, Zepto or Amazon straight to Rasoi.", 13, Ui.MUTED));
 
-        page.addView(ui.heading("At home"));
-        page.addView(ui.text("Amounts here are taken off the grocery list, and \"Cooked it\" uses them up. "
-                + "Tap a picture to correct or remove it. Ticking the grocery list does not add stock.",
-                13, Ui.MUTED));
+        List<View> cells = new ArrayList<View>();
+        List<View> gone = new ArrayList<View>();
+        for (Item item : app.store.pantry()) (item.usedUp() ? gone : cells).add(card(item));
+        page.addView(ui.heading("In the kitchen"));
+        page.addView(ui.text("Tap a picture to correct or remove it.", 13, Ui.MUTED));
+        if (!cells.isEmpty()) page.addView(ui.grid(cells, app.columns(128)), Ui.match());
+        if (!gone.isEmpty()) {
+            page.addView(ui.heading("Run out"));
+            page.addView(ui.grid(gone, app.columns(128)), Ui.match());
+        }
+        LinearLayout.LayoutParams p = Ui.match();
+        p.setMargins(0, ui.dp(10), 0, 0);
         page.addView(ui.button("Add something always in stock", false, new View.OnClickListener() {
             public void onClick(View v) { alwaysInStock(); }
-        }), Ui.match());
+        }), p);
+    }
 
-        List<View> cells = new ArrayList<View>();
-        for (Item item : app.store.pantry()) cells.add(card(item));
-        if (!cells.isEmpty()) page.addView(ui.grid(cells, app.columns(128)), Ui.match());
+    /** What was ticked on "To buy" lately. Unticking sends it back. */
+    private void justTicked(LinearLayout page) {
+        List<Basket.Got> ticked = Basket.ticked(app.store, Dates.weekStart(Dates.today()));
+        if (ticked.isEmpty()) return;
+        page.addView(ui.heading("Just ticked"));
+        LinearLayout card = ui.card();
+        card.addView(ui.text("Untick to send it back to To buy.", 12, Ui.MUTED));
+        for (final Basket.Got g : ticked) {
+            final CheckBox box = new CheckBox(app);
+            box.setText(g.name + (g.amount.isEmpty() ? "" : "  ·  " + g.amount));
+            box.setTextSize(15);
+            box.setTextColor(Ui.TEXT);
+            box.setMinHeight(ui.dp(44));
+            box.setPadding(ui.dp(8), ui.dp(4), 0, ui.dp(4));
+            box.setChecked(true);
+            box.setContentDescription("untick " + box.getText());
+            box.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        Basket.untick(app.store, g);
+                    } catch (org.json.JSONException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    app.changed();
+                    app.toast(g.name + " is back on To buy");
+                }
+            });
+            card.addView(box, Ui.match());
+        }
+        page.addView(card);
     }
 
     /** A picture card: tap it to correct the amount; "−" and "+" move it by one pack. */

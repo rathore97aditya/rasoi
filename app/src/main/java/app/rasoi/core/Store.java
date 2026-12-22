@@ -110,6 +110,11 @@ public final class Store {
         if (r != null && !r.deleted) put(id, r.type, r.data, true);
     }
 
+    /** True for any record ever saved under this id, deleted ones too. */
+    boolean has(String id) {
+        return records.containsKey(id);
+    }
+
     /** Data of a record that exists and is not deleted, else null. */
     JSONObject data(String id) {
         Rec r = records.get(id);

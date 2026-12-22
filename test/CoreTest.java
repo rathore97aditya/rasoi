@@ -648,7 +648,126 @@ public class CoreTest {
         check(refused, "too big for a sheet cell");
     }
 
+    /** Makes every tick look that many days older. */
+    static void age(Store s, int days) throws Exception {
+        org.json.JSONArray all = s.toArray();
+        for (int i = 0; i < all.length(); i++) {
+            org.json.JSONObject r = all.getJSONObject(i);
+            if (!r.getString("type").equals("got")) continue;
+            org.json.JSONObject d = r.getJSONObject("data");
+            d.put("at", d.getLong("at") - days * 24L * 60 * 60 * 1000);
+            r.put("updatedAt", r.getLong("updatedAt") + 1);
+        }
+        s.merge(all);
+    }
+
+    static void basket() throws Exception {
+        String week = "2026-12-21";
+        Store s = new Store();
+        plan(s, week, "D", recipeOf(s, "500 g atta\n3 onion\ncoriander"), 2);
+
+        // tick moves it to At home, untick takes it back
+        Basket.tick(s, week, line(s, week, "atta|g"));
+        check(line(s, week, "atta|g") == null && stock(s, "atta").ingredient.qty == 500, "ticked atta is at home");
+        List<Basket.Got> got = Basket.ticked(s, week);
+        check(got.size() == 1 && got.get(0).amount.equals("500 g"), "listed " + got.size());
+        Basket.untick(s, got.get(0));
+        check(line(s, week, "atta|g").need == 500 && Basket.ticked(s, week).isEmpty(), "back on To buy");
+        check(s.pantry().isEmpty(), "nothing left behind");
+        Basket.tick(s, week, line(s, week, "atta|g"));
+        check(stock(s, "atta").ingredient.qty == 500, "ticked again");
+
+        // a bill for the same shopping replaces the tick's amount instead of adding to it
+        check(Basket.justTicked(s, "atta"), "just ticked");
+        Shopping.addToPantry(s, IngredientParser.parseAll("1 kg atta"));
+        check(stock(s, "atta").ingredient.qty == 1000 || stock(s, "atta").ingredient.qty == 1,
+                "bill replaces tick " + stock(s, "atta").ingredient.qty);
+        check(s.pantry().size() == 1 && Basket.ticked(s, week).isEmpty(), "one entry, no untick left");
+        Shopping.addToPantry(s, IngredientParser.parseAll("1 kg atta"));
+        check(stock(s, "atta").ingredient.qty == 2000 || stock(s, "atta").ingredient.qty == 2, "a second purchase adds");
+
+        // smaller bill than the tick
+        Store t = new Store();
+        t.savePantry("o", IngredientParser.parse("1 onion"));
+        plan(t, week, "D", recipeOf(t, "4 onion"), 2);
+        Basket.tick(t, week, line(t, week, "onion|"));
+        check(stock(t, "onion").ingredient.qty == 4, "topped up");
+        Shopping.addToPantry(t, IngredientParser.parseAll("2 onion"));
+        check(stock(t, "onion").ingredient.qty == 3, "bill says two, not three " + stock(t, "onion").ingredient.qty);
+        check(line(t, week, "onion|").need == 1, "the rest is back on To buy");
+        Basket.tick(t, week, line(t, week, "onion|"));
+        Basket.untick(t, Basket.ticked(t, week).get(0));
+        check(stock(t, "onion").ingredient.qty == 3, "untick after a bill");
+
+        // same shopping, different units
+        Store u = new Store();
+        plan(u, week, "D", recipeOf(u, "3 onion"), 2);
+        Basket.tick(u, week, line(u, week, "onion|"));
+        Shopping.addToPantry(u, IngredientParser.parseAll("1 kg onion"));
+        double grams = 0;
+        for (Item i : u.pantry()) {
+            grams += i.ingredient.unit.equals("") ? i.ingredient.qty * 100
+                    : Units.toBase(i.ingredient.qty, i.ingredient.unit);
+        }
+        check(Math.abs(grams - 1000) < 1e-6, "1 kg in all, not 1.3: " + grams);
+
+        // no amount, and hand-added items
+        Store v = new Store();
+        plan(v, week, "D", recipeOf(v, "coriander"), 2);
+        Basket.tick(v, week, line(v, week, "coriander|"));
+        check(line(v, week, "coriander|") == null && !stock(v, "coriander").staple, "vague item is stock, not always");
+        v.saveExtra("x", IngredientParser.parse("2 l milk"), false);
+        Basket.tickExtra(v, v.extras().get(0));
+        check(v.extras().get(0).done && stock(v, "milk").ingredient.qty == 2, "extra at home");
+        for (Basket.Got g : Basket.ticked(v, week)) if (g.name.equals("milk")) Basket.untick(v, g);
+        check(!v.extras().get(0).done && v.pantry().size() == 1, "extra back");
+        Shopping.addToPantry(v, IngredientParser.parseAll("1 l milk"));
+        check(!v.extras().get(0).done && v.extras().get(0).ingredient.qty == 1, "bill settles part of it");
+        Shopping.addToPantry(v, IngredientParser.parseAll("1 l milk"));
+        check(v.extras().get(0).done && Basket.ticked(v, week).size() == 1, "bill settles the rest");
+
+        // cooking after a tick, then unticking, never goes below nothing
+        Store w = new Store();
+        PlanEntry meal = meal(w, week, recipeOf(w, "200 g rice"), 2);
+        Basket.tick(w, week, line(w, week, "rice|g"));
+        Cooking.cook(w, meal);
+        check(stock(w, "rice").usedUp(), "cooked it all");
+        Basket.untick(w, Basket.ticked(w, week).get(0));
+        check(w.pantry().isEmpty() || stock(w, "rice").ingredient.qty == 0, "no negative stock");
+        Cooking.undo(w, meal.id);
+        Basket.tick(w, week, line(w, week, "rice|g"));
+        check(stock(w, "rice").ingredient.qty == 200, "tick again counts once " + stock(w, "rice").ingredient.qty);
+
+        // old ticks and old ticked items, and the list expiring
+        Store c = new Store();
+        plan(c, week, "D", recipeOf(c, "3 tomato"), 2);
+        c.setBought(week, "tomato|", 3, true);
+        got = Basket.ticked(c, week);
+        check(got.size() == 1 && got.get(0).name.equals("tomato"), "old tick listed");
+        Basket.untick(c, got.get(0));
+        check(!line(c, week, "tomato|").ticked, "old tick undone");
+        Basket.tick(c, week, line(c, week, "tomato|"));
+        age(c, 3);
+        check(!Basket.justTicked(c, "tomato"), "too old to be the same shopping");
+        Shopping.addToPantry(c, IngredientParser.parseAll("2 tomato"));
+        check(stock(c, "tomato").ingredient.qty == 5, "so it adds");
+        age(c, 5);
+        check(Basket.ticked(c, week).isEmpty(), "list expires");
+
+        // the other phone sees the same thing
+        Store a = new Store();
+        plan(a, week, "D", recipeOf(a, "500 g atta"), 2);
+        Basket.tick(a, week, line(a, week, "atta|g"));
+        Store b = new Store();
+        b.merge(a.toArray());
+        check(line(b, week, "atta|g") == null && Basket.ticked(b, week).size() == 1, "synced tick");
+        Basket.untick(b, Basket.ticked(b, week).get(0));
+        a.merge(b.toArray());
+        check(line(a, week, "atta|g").need == 500 && a.pantry().isEmpty(), "synced untick");
+    }
+
     public static void main(String[] args) throws Exception {
+        basket();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
         check(i.qty == 200 && i.unit.equals("g") && i.name.equals("paneer"), "200g");

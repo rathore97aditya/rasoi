@@ -50,7 +50,7 @@ final class AddSheet {
             seen.add(key);
             names.add(name);
         }
-        sheet = new Sheet(app, pantry ? "Add to pantry" : "Add to grocery list");
+        sheet = new Sheet(app, pantry ? "Add to At home" : "Add to To buy");
 
         final EditText search = ui.input("Search, or type something new", "");
         search.setSingleLine();

@@ -338,8 +338,12 @@ public final class Shopping {
             String name = GroceryPlanner.normalise(b.name);
             String unit = Units.base(b.unit);
             double qty = Units.toBase(b.qty, b.unit);
-            Item target = null;
-            double add = 0;
+            Basket.settleExtras(store, name, unit, qty);
+            // A recent tick of this item was this same shopping, so only the difference counts.
+            Basket.Claim ticked = Basket.claim(store, name, unit);
+            double more = qty - ticked.qty;
+            Item target = null, fromTick = null;
+            double rate = 0;
             boolean staple = false;
             for (Item item : store.pantry()) {
                 if (!GroceryPlanner.normalise(item.ingredient.name).equals(name)) continue;
@@ -347,28 +351,30 @@ public final class Shopping {
                     staple = true;
                     break;
                 }
+                if (item.id.equals(ticked.item)) fromTick = item;
                 String theirs = Units.base(item.ingredient.unit);
                 if (theirs.equals(unit)) {
+                    if (target == null || rate != 1) target = item;
+                    rate = 1;
+                } else if (target == null && Basket.rate(name, unit, theirs) > 0) {
                     target = item;
-                    add = qty;
-                    break;
-                }
-                double from = Estimates.grams(name, unit), to = Estimates.grams(name, theirs);
-                if (target == null && from > 0 && to > 0) {
-                    target = item;
-                    add = qty * from / to;
+                    rate = Basket.rate(name, unit, theirs);
                 }
             }
+            // Less than was ticked: the correction comes off what the tick added.
+            if (more < 0 && fromTick != null) {
+                target = fromTick;
+                rate = Basket.rate(name, unit, Units.base(fromTick.ingredient.unit));
+            }
+            String line = IngredientParser.format(b) + (ticked.qty > 0 ? " (replaces your tick)" : "");
             if (staple) {
                 done.add(b.name + ": already marked always in stock");
             } else if (target == null) {
                 store.savePantry(null, b);
-                done.add(IngredientParser.format(b));
+                done.add(line);
             } else {
-                JSONObject use = new JSONObject().put("item", target.id).put("stamp", target.stamp).put("qty", -add);
-                store.put("bought:" + Store.newId(), "bought",
-                        new JSONObject().put("name", target.ingredient.name).put("uses", new JSONArray().put(use)), false);
-                done.add(IngredientParser.format(b));
+                if (Math.abs(more) > 1e-6) Basket.use(store, "bought:" + Store.newId(), target, -more * rate);
+                done.add(line);
             }
         }
         return done;

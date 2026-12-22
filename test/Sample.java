@@ -28,6 +28,8 @@ public class Sample {
                 next++;
             }
         }
+        Shopping.addToPantry(store, IngredientParser.parseAll("2 kg atta\n1 kg onion\n500 g paneer"));
+        store.saveExtra(null, IngredientParser.parse("2 l milk"), false);
         Files.write(Paths.get(args[0]), store.save().getBytes(StandardCharsets.UTF_8));
     }
 

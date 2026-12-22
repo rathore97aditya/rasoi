@@ -1,22 +1,28 @@
 package app.rasoi;
 
-import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.KeyEvent;
-import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.rasoi.core.Basket;
+import app.rasoi.core.Dates;
 import app.rasoi.core.GroceryPlanner;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Item;
 import app.rasoi.core.Packs;
 import app.rasoi.core.Units;
+import java.util.ArrayList;
 import java.util.List;
 
-/** What to buy for the week, by shop section. */
+/** One tab for shopping: "To buy" is what is missing, "At home" is what is in the kitchen. */
 final class GroceryScreen {
     private final MainActivity app;
     private final Ui ui;
@@ -27,20 +33,103 @@ final class GroceryScreen {
     }
 
     void draw(LinearLayout page) {
-        app.weekSwitcher(page);
-        List<GroceryPlanner.Line> lines = GroceryPlanner.build(app.store, app.week);
-        List<Item> extras = app.store.extras();
+        List<GroceryPlanner.Line> lines = new ArrayList<GroceryPlanner.Line>();
+        for (GroceryPlanner.Line l : GroceryPlanner.build(app.store, app.week)) if (!l.ticked) lines.add(l);
+        List<Item> extras = new ArrayList<Item>();
+        for (Item x : app.store.extras()) if (!x.done) extras.add(x);
 
-        int left = 0, bought = 0;
-        for (GroceryPlanner.Line l : lines) if (l.ticked) bought++; else left++;
-        for (Item x : extras) if (x.done) bought++; else left++;
-        page.addView(ui.heading(left + " to buy, " + bought + " bought"));
+        page.addView(ui.medium("Grocery", 26, Ui.TEXT));
+        switcher(page, lines.size() + extras.size());
+        if (app.atHome) {
+            purpose(page, "What is in your kitchen. Cooking uses it up, and To buy counts what is here.");
+            new PantryScreen(app).draw(page);
+        } else {
+            purpose(page, "What the week's meals still need, plus what you add. Tick it once bought "
+                    + "and it moves to At home.");
+            toBuy(page, lines, extras);
+        }
+    }
 
+    private void purpose(LinearLayout page, String words) {
+        TextView t = ui.text(words, 13, Ui.MUTED);
+        t.setPadding(0, ui.dp(8), 0, ui.dp(4));
+        page.addView(t);
+    }
+
+    /** The two views, side by side; the open one is filled. */
+    private void switcher(LinearLayout page, int waiting) {
+        LinearLayout row = ui.row();
+        row.setBackground(ui.fill(Ui.CARD, 24));
+        row.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), ui.dp(4));
+        row.addView(view("To buy" + (waiting > 0 ? "  ·  " + waiting : ""), false), Ui.weight());
+        row.addView(view("At home", true), Ui.weight());
+        LinearLayout.LayoutParams p = Ui.match();
+        p.setMargins(0, ui.dp(10), 0, 0);
+        page.addView(row, p);
+    }
+
+    private View view(String label, final boolean atHome) {
+        boolean on = app.atHome == atHome;
+        TextView t = ui.medium(label, 14, on ? Ui.ON_PRIMARY : Ui.TEXT);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(ui.dp(40));
+        t.setBackground(ui.pressable(ui.fill(on ? Ui.PRIMARY : Ui.CARD, 20), 20));
+        t.setSelected(on);
+        t.setFocusable(true);
+        t.setContentDescription(atHome ? "show at home" : "show to buy");
+        t.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                app.atHome = atHome;
+                app.open(MainActivity.GROCERY);
+            }
+        });
+        return t;
+    }
+
+    /** Which week's meals the list is for, styled like the Week tab's heading. */
+    private void weekRow(LinearLayout page) {
+        String thisWeek = Dates.weekStart(Dates.today());
+        boolean current = app.week.equals(thisWeek);
+        LinearLayout row = ui.row();
+        LinearLayout words = ui.column();
+        words.addView(ui.medium(current ? "This week"
+                : app.week.equals(Dates.plusDays(thisWeek, 7)) ? "Next week"
+                : app.week.equals(Dates.plusDays(thisWeek, -7)) ? "Last week" : "Another week", 18, Ui.TEXT));
+        words.addView(ui.text(Dates.label(app.week, "d MMM") + " to "
+                + Dates.label(Dates.plusDays(app.week, 6), "d MMM") + (current ? "" : "  ·  tap for this week"),
+                13, Ui.MUTED));
+        words.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { show(Dates.weekStart(Dates.today())); }
+        });
+        row.addView(words, Ui.weight());
+        row.addView(ui.iconButton(R.drawable.ic_previous, "previous week", new View.OnClickListener() {
+            public void onClick(View v) { show(Dates.plusDays(app.week, -7)); }
+        }));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        np.setMargins(ui.dp(8), 0, 0, 0);
+        row.addView(ui.iconButton(R.drawable.ic_next, "next week", new View.OnClickListener() {
+            public void onClick(View v) { show(Dates.plusDays(app.week, 7)); }
+        }), np);
+        LinearLayout.LayoutParams p = Ui.match();
+        p.setMargins(0, ui.dp(8), 0, ui.dp(4));
+        page.addView(row, p);
+    }
+
+    private void show(String week) {
+        app.week = week;
+        app.open(MainActivity.GROCERY);
+    }
+
+    private void toBuy(LinearLayout page, List<GroceryPlanner.Line> lines, List<Item> extras) {
+        weekRow(page);
         addRow(page);
 
         if (lines.isEmpty() && extras.isEmpty()) {
-            page.addView(ui.text("Nothing yet. Add meals on the Week tab and their ingredients show up here.",
-                    15, Ui.MUTED));
+            TextView none = ui.text("Nothing to buy. Plan meals on the Week tab, or add an item above.",
+                    15, Ui.MUTED);
+            none.setPadding(0, ui.dp(16), 0, 0);
+            page.addView(none);
             return;
         }
 
@@ -51,21 +140,19 @@ final class GroceryScreen {
             LinearLayout card = ui.card();
             for (final GroceryPlanner.Line line : lines) {
                 if (!line.category.equals(category)) continue;
-                String label = line.name + (line.need > 0 ? "  ·  " + line.amount() : "");
-                card.addView(check(line.name, label, line.ticked, line.note, new Toggle() {
-                    public void set(boolean on) throws org.json.JSONException {
-                        app.store.setBought(app.week, line.key, line.tickQty, on);
+                card.addView(line(line.name, line.need > 0 ? line.amount() : "", line.note, new Tick() {
+                    public void run() throws org.json.JSONException {
+                        Basket.tick(app.store, app.week, line);
                     }
                 }, null));
             }
             for (final Item x : extras) {
                 if (!GroceryPlanner.category(x.ingredient.name).equals(category)) continue;
-                card.addView(check(x.ingredient.name, IngredientParser.format(x.ingredient), x.done,
-                        "added by hand", new Toggle() {
-                    public void set(boolean on) throws org.json.JSONException {
-                        app.store.saveExtra(x.id, x.ingredient, on);
+                card.addView(line(x.ingredient.name, "", "added by hand", new Tick() {
+                    public void run() throws org.json.JSONException {
+                        Basket.tickExtra(app.store, x);
                     }
-                }, x.done ? null : amountStepper(x)));
+                }, amountStepper(x)));
             }
             if (card.getChildCount() == 0) continue;
             // On the wide screen, add to whichever column is shorter.
@@ -78,7 +165,7 @@ final class GroceryScreen {
         }
         if (app.wide()) {
             LinearLayout columns = ui.row();
-            columns.setGravity(android.view.Gravity.TOP);
+            columns.setGravity(Gravity.TOP);
             LinearLayout.LayoutParams a = Ui.weight();
             a.setMargins(0, 0, ui.dp(6), 0);
             LinearLayout.LayoutParams b = Ui.weight();
@@ -90,23 +177,13 @@ final class GroceryScreen {
             page.addView(first, Ui.match());
         }
 
-        LinearLayout actions = ui.row();
-        LinearLayout.LayoutParams a = Ui.weight();
-        a.setMargins(0, ui.dp(8), ui.dp(5), 0);
-        actions.addView(ui.button("Share list", true, new View.OnClickListener() {
+        LinearLayout.LayoutParams share = Ui.match();
+        share.setMargins(0, ui.dp(8), 0, 0);
+        page.addView(ui.button("Share list", true, new View.OnClickListener() {
             public void onClick(View v) {
                 app.share("Grocery list", GroceryPlanner.shareText(app.store, app.week));
             }
-        }), a);
-        LinearLayout.LayoutParams b = Ui.weight();
-        b.setMargins(ui.dp(5), ui.dp(8), 0, 0);
-        actions.addView(ui.button("Clear bought extras", false, new View.OnClickListener() {
-            public void onClick(View v) {
-                for (Item x : app.store.extras()) if (x.done) app.store.delete(x.id);
-                app.changed();
-            }
-        }), b);
-        page.addView(actions, Ui.match());
+        }), share);
     }
 
     private void addRow(LinearLayout page) {
@@ -144,10 +221,6 @@ final class GroceryScreen {
         page.addView(row, Ui.match());
     }
 
-    private interface Toggle {
-        void set(boolean on) throws org.json.JSONException;
-    }
-
     /** "−" below one pack takes the item off the list. */
     private View amountStepper(final Item x) {
         final Ingredient i = x.ingredient;
@@ -165,7 +238,7 @@ final class GroceryScreen {
             if (qty <= 1e-6) {
                 app.store.delete(x.id);
             } else {
-                app.store.saveExtra(x.id, new Ingredient(x.ingredient.name, qty, x.ingredient.unit), x.done);
+                app.store.saveExtra(x.id, new Ingredient(x.ingredient.name, qty, x.ingredient.unit), false);
             }
         } catch (org.json.JSONException e) {
             throw new IllegalStateException(e);
@@ -173,41 +246,53 @@ final class GroceryScreen {
         app.changed();
     }
 
-    private View check(String name, String label, boolean ticked, String note, final Toggle toggle,
-                       View stepper) {
+    private interface Tick {
+        void run() throws org.json.JSONException;
+    }
+
+    /** Picture, name and amount, and a circle to tick once it is bought. */
+    private View line(final String name, String amount, String note, final Tick tick, View stepper) {
         LinearLayout row = ui.row();
-        final CheckBox box = new CheckBox(app);
-        box.setText(label);
-        box.setTextSize(16);
-        box.setTextColor(ticked ? Ui.MUTED : Ui.TEXT);
-        box.setPadding(ui.dp(8), ui.dp(8), 0, ui.dp(8));
-        box.setMinHeight(ui.dp(44));
-        if (ticked) box.setPaintFlags(box.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
-        box.setChecked(ticked);
-        box.setOnClickListener(new View.OnClickListener() {
+        row.setMinimumHeight(ui.dp(60));
+        LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(46), ui.dp(46));
+        tile.setMargins(0, ui.dp(4), 0, ui.dp(4));
+        row.addView(app.images.tile(name, 12), tile);
+        LinearLayout words = ui.column();
+        words.setPadding(ui.dp(12), ui.dp(4), ui.dp(8), ui.dp(4));
+        TextView title = ui.medium(name, 16, Ui.TEXT);
+        words.addView(title);
+        if (!amount.isEmpty()) {
+            TextView much = ui.text(amount, 13, Ui.TEXT);
+            much.setTypeface(Typeface.DEFAULT_BOLD);
+            words.addView(much);
+        }
+        if (!note.isEmpty()) words.addView(ui.text(note, 12, Ui.MUTED));
+        row.addView(words, Ui.weight());
+        if (stepper != null) {
+            row.addView(stepper, new LinearLayout.LayoutParams(ui.dp(112), LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
+
+        FrameLayout area = new FrameLayout(app);
+        ImageView circle = ui.icon(R.drawable.ic_check, Ui.OUTLINE);
+        GradientDrawable back = ui.fill(Ui.CARD, 15);
+        back.setStroke(ui.dp(2), Ui.OUTLINE);
+        circle.setBackground(back);
+        circle.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+        area.addView(circle, new FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER));
+        area.setContentDescription("mark " + name + " bought");
+        area.setFocusable(true);
+        area.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 try {
-                    toggle.set(box.isChecked());
+                    tick.run();
                 } catch (org.json.JSONException e) {
                     throw new IllegalStateException(e);
                 }
                 app.changed();
+                app.toast(name + " moved to At home");
             }
         });
-        LinearLayout column = ui.column();
-        column.addView(box, Ui.match());
-        if (!note.isEmpty()) {
-            TextView t = ui.text(note, 12, Ui.MUTED);
-            t.setPadding(ui.dp(40), 0, 0, ui.dp(4));
-            column.addView(t);
-        }
-        LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(46), ui.dp(46));
-        tile.setMargins(0, ui.dp(4), ui.dp(6), ui.dp(4));
-        row.addView(app.images.tile(name, 10), tile);
-        row.addView(column, Ui.weight());
-        if (stepper != null) {
-            row.addView(stepper, new LinearLayout.LayoutParams(ui.dp(112), LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
+        row.addView(area, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(48)));
         return row;
     }
 }

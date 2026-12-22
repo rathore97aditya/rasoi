@@ -648,7 +648,7 @@ final class WeekScreen {
         }
         app.changed();
         StringBuilder body = new StringBuilder();
-        section(body, "Taken off your pantry", result.taken);
+        section(body, "Taken from At home", result.taken);
         section(body, "Not taken off, no stock recorded", result.notInStock);
         section(body, "Check by hand, units differ", result.checkByHand);
         if (body.length() == 0) {

@@ -23,6 +23,12 @@ public final class SyncClient {
                         .put(l.ticked ? "yes" : ""));
             }
         }
+        // What was ticked off has gone into the kitchen; keep it on the sheet as bought.
+        for (Basket.Got g : Basket.ticked(store, monday)) {
+            if (!g.id.startsWith("got:") || g.id.startsWith("got:x:")) continue;
+            grocery.put(new JSONArray().put(monday).put(GroceryPlanner.category(g.name)).put(g.name)
+                    .put(g.amount).put("yes"));
+        }
         for (Item x : store.extras()) {
             grocery.put(new JSONArray().put("by hand").put(GroceryPlanner.category(x.ingredient.name))
                     .put(x.ingredient.name)

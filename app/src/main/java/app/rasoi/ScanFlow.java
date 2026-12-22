@@ -30,6 +30,7 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import app.rasoi.core.GeminiClient;
+import app.rasoi.core.Basket;
 import app.rasoi.core.GroceryPlanner;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
@@ -389,7 +390,7 @@ final class ScanFlow {
         if (error != null) {
             app.message("Could not read it", error);
         } else if (found == null || found.isEmpty()) {
-            app.message("No groceries found", "Try the other reader, or type them in on the Pantry tab.");
+            app.message("No groceries found", "Try the other reader, or type them in under At home on the Grocery tab.");
         } else {
             boolean unticked = false;
             for (Invoice.Line l : found) unticked |= !l.food;
@@ -563,7 +564,12 @@ final class ScanFlow {
             list.addView(row, Ui.match());
             if (i < items.size() && items.get(i).food
                     && !have.contains(GroceryPlanner.normalise(items.get(i).item.name))) {
-                TextView mark = ui.text("New in your pantry", 11, Ui.MUTED);
+                TextView mark = ui.text("New at home", 11, Ui.MUTED);
+                mark.setPadding(ui.dp(40), 0, 0, ui.dp(4));
+                list.addView(mark);
+            }
+            if (i < items.size() && Basket.justTicked(app.store, items.get(i).item.name)) {
+                TextView mark = ui.text("Ticked on To buy: this amount replaces the tick", 11, Ui.MUTED);
                 mark.setPadding(ui.dp(40), 0, 0, ui.dp(4));
                 list.addView(mark);
             }
@@ -572,7 +578,7 @@ final class ScanFlow {
         }
         ScrollView scroll = new ScrollView(app);
         scroll.addView(list);
-        AlertDialog d = new AlertDialog.Builder(app).setTitle("Add to pantry?").setView(scroll)
+        AlertDialog d = new AlertDialog.Builder(app).setTitle("Add to At home?").setView(scroll)
                 .setPositiveButton("Add", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         List<Ingredient> chosen = new ArrayList<Ingredient>();
@@ -601,10 +607,11 @@ final class ScanFlow {
             throw new IllegalStateException(e);
         }
         app.changed();
-        app.open(MainActivity.PANTRY);
+        app.atHome = true;
+        app.open(MainActivity.GROCERY);
         StringBuilder s = new StringBuilder();
         for (String line : done) s.append("• ").append(line).append('\n');
-        app.message("Added to pantry", s.toString().trim());
+        app.message("Added to At home", s.toString().trim());
     }
 
     // ---- the Gemini key: typed on the phone, kept on the phone ----
