@@ -385,7 +385,21 @@ public class MainActivity extends Activity {
 
     /** How many cards of about {@code cardDp} fit across: two on the Fold's cover screen, more when open. */
     int columns(int cardDp) {
-        return Math.max(2, Math.min(6, getResources().getConfiguration().screenWidthDp / cardDp));
+        return Math.max(2, Math.min(8, getResources().getConfiguration().screenWidthDp / cardDp));
+    }
+
+    /** The widest a panel over the screen gets, so that a tablet does not stretch it edge to edge. */
+    static final int PANEL_DP = 640;
+
+    /** How many cards fit across a bottom sheet, which is narrower than a tablet. */
+    int sheetColumns(int cardDp) {
+        int width = Math.min(PANEL_DP, getResources().getConfiguration().screenWidthDp);
+        return Math.max(2, width / cardDp);
+    }
+
+    /** A tablet on its side: the tabs move to the left edge, where the thumbs are. */
+    boolean rail() {
+        return getResources().getConfiguration().screenWidthDp >= 840;
     }
 
     boolean wide() {
@@ -554,13 +568,28 @@ public class MainActivity extends Activity {
             fp.setMargins(0, 0, ui.dp(16), ui.dp(14));
             middle.addView(plus, fp);
         }
-        root.addView(middle, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        LinearLayout nav = ui.row();
+        boolean rail = rail();
+        LinearLayout nav = rail ? ui.column() : ui.row();
         nav.setBackgroundColor(Ui.BAR);
         nav.setPadding(ui.dp(2), ui.dp(8), ui.dp(2), ui.dp(8));
-        for (int i = 0; i < TABS.length; i++) nav.addView(navItem(i), Ui.weight());
-        root.addView(nav, Ui.match());
+        for (int i = 0; i < TABS.length; i++) {
+            if (!rail) {
+                nav.addView(navItem(i), Ui.weight());
+                continue;
+            }
+            LinearLayout.LayoutParams p = Ui.match();
+            p.setMargins(0, ui.dp(6), 0, ui.dp(6));
+            nav.addView(navItem(i), p);
+        }
+        if (rail) {
+            root.setOrientation(LinearLayout.HORIZONTAL);
+            root.addView(nav, new LinearLayout.LayoutParams(ui.dp(88), LinearLayout.LayoutParams.MATCH_PARENT));
+            root.addView(middle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        } else {
+            root.addView(middle, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            root.addView(nav, Ui.match());
+        }
         if (undoBar != null) showUndo();
         setContentView(root);
         // Dark icons on the light navigation bar (the flag is from Android 8).
@@ -654,9 +683,10 @@ public class MainActivity extends Activity {
 
     private void showUndo() {
         if (undoBar.getParent() != null) ((ViewGroup) undoBar.getParent()).removeView(undoBar);
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        p.setMargins(ui.dp(12), 0, ui.dp(12), ui.dp(10));
+        int width = Math.min(PANEL_DP, getResources().getConfiguration().screenWidthDp) - 24;
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(ui.dp(width),
+                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        p.setMargins(0, 0, 0, ui.dp(10));
         middle.addView(undoBar, p);
     }
 
@@ -678,7 +708,10 @@ public class MainActivity extends Activity {
     private void fill() {
         onSyncStatus = null;
         LinearLayout page = ui.column();
-        int side = ui.dp(wide() ? 24 : 12);
+        // On a tablet the page keeps a comfortable width instead of running edge to edge.
+        int across = getResources().getConfiguration().screenWidthDp - (rail() ? 88 : 0);
+        int most = tab == 3 ? PANEL_DP : 1200;
+        int side = ui.dp(Math.max(wide() ? 24 : 12, (across - most) / 2));
         // Room at the bottom so the floating "+" never covers the last row.
         page.setPadding(side, ui.dp(8), side, ui.dp(96));
         // Focus sits on the page, so the keyboard does not pop up by itself.

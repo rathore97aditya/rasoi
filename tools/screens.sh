@@ -188,6 +188,28 @@ open 10
 shot snack-5-dark
 $adb shell cmd uimode night no; sleep 3
 
+# A tablet the size of a Galaxy Tab S7+, held both ways.
+tablet() {
+    $adb shell wm size $1
+    $adb shell wm density 340
+    open 14
+    shot "tab-$2-week"
+    tap "Grocery" && shot "tab-$2-grocery" || true
+    tap "show at home" && shot "tab-$2-athome" || true
+    tap "Recipes" && shot "tab-$2-recipes" || true
+    tap "open " && shot "tab-$2-recipe-sheet" || true
+    $adb shell input keyevent BACK; sleep 2
+    tap "Sync" && shot "tab-$2-sync" || true
+    tapText "Who eats" && shot "tab-$2-whose" || true
+    $adb shell input keyevent BACK; sleep 2
+    tap "Week" || true
+    tap "tour of the app" && tapText "Full tour" && shot "tab-$2-tour-1" || true
+    tap "tour next" && shot "tab-$2-tour-2" || true
+    tap "tour end" || true
+}
+tablet 1752x2800 upright
+tablet 2800x1752 sideways
+
 # The whole tour, a picture of every step, pressing what each hands-on step asks for. Your saved
 # data must come out of it unchanged.
 $adb shell wm size 1080x2340

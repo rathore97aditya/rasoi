@@ -13,6 +13,7 @@ import java.util.List;
 /** Where the two phones are pointed at the same Google Sheet. */
 final class SyncScreen {
     private static final String CODE = "rasoi:";
+    private static final String SHARED = "shared";
 
     private final MainActivity app;
     private final Ui ui;
@@ -42,14 +43,14 @@ final class SyncScreen {
             });
             now.setTag("t-sync");
             page.addView(now, p);
-            page.addView(ui.option("Set up the other phone", "Send it the setup code",
+            page.addView(ui.option("Set up another device", "Send it the setup code",
                     new View.OnClickListener() {
                         public void onClick(View v) {
                             app.share("Rasoi setup code", CODE + app.prefs.getString("url", "") + "#"
                                     + app.prefs.getString("key", ""));
                         }
                     }));
-            page.addView(ui.option("Sheet link and key", "Saved on this phone", new View.OnClickListener() {
+            page.addView(ui.option("Sheet link and key", "Saved on this device", new View.OnClickListener() {
                 public void onClick(View v) {
                     app.editSync = true;
                     app.redraw();
@@ -103,13 +104,14 @@ final class SyncScreen {
         if (!people.isEmpty()) {
             String me = app.me();
             detail = people.get(0).name + " and " + people.get(1).name;
-            boolean known = false;
+            boolean known = SHARED.equals(me);
+            if (known) detail += ". This device is shared";
             for (Household.Person p : people) {
                 if (!p.id.equals(me)) continue;
-                detail += ". This phone is " + p.name + "'s";
+                detail += ". This device is " + p.name + "'s";
                 known = true;
             }
-            if (!known) detail += ". Tap to say whose phone this is";
+            if (!known) detail += ". Tap to say whose device this is";
         }
         View row = ui.option("Who eats", detail, new View.OnClickListener() {
             public void onClick(View v) {
@@ -122,15 +124,17 @@ final class SyncScreen {
     }
 
     private void owner(final List<Household.Person> people) {
-        String[] choices = {"This phone is " + people.get(0).name + "'s",
-                "This phone is " + people.get(1).name + "'s", "Change the names"};
+        String[] choices = {"This device is " + people.get(0).name + "'s",
+                "This device is " + people.get(1).name + "'s", "Shared by both, like a tablet",
+                "Change the names"};
         new AlertDialog.Builder(app).setTitle("Who eats").setItems(choices, new DialogInterface.OnClickListener() {
             public void onClick(DialogInterface d, int which) {
-                if (which == 2) {
+                if (which == 3) {
                     names(people);
                     return;
                 }
-                app.prefs.edit().putString("me", people.get(which).id).apply();
+                // Shared: nobody is "You" here, both are shown by name.
+                app.prefs.edit().putString("me", which == 2 ? SHARED : people.get(which).id).apply();
                 app.redraw();
             }
         }).show();
@@ -170,7 +174,7 @@ final class SyncScreen {
 
     /** The link and key boxes, shown until they are saved and when asked for again. */
     private void setup(LinearLayout page) {
-        page.addView(ui.text("Both phones use the same link and key. On the second phone, paste the setup "
+        page.addView(ui.text("Every device uses the same link and key. On another one, paste the setup "
                 + "code into the link box.", 13, Ui.MUTED));
         final EditText url = ui.input("Web app link (ends in /exec)", app.prefs.getString("url", ""));
         url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);

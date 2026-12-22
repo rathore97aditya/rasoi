@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -68,9 +69,11 @@ final class Sheet {
         dialog.show();
         Window w = dialog.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(0));
-        w.setGravity(Gravity.BOTTOM);
-        int height = dialog.getContext().getResources().getDisplayMetrics().heightPixels;
-        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (int) (height * 0.88));
+        w.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        DisplayMetrics screen = dialog.getContext().getResources().getDisplayMetrics();
+        int most = app.ui.dp(MainActivity.PANEL_DP);
+        w.setLayout(screen.widthPixels > most ? most : ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) (screen.heightPixels * 0.88));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
     }

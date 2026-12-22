@@ -685,7 +685,7 @@ final class WeekScreen {
                 }
             }));
         }
-        sheet.body.addView(ui.grid(cells, app.columns(125)), Ui.match());
+        sheet.body.addView(ui.grid(cells, app.sheetColumns(125)), Ui.match());
     }
 
     private void quick(LinearLayout row, final Sheet sheet, String label, final Runnable go) {
@@ -725,7 +725,7 @@ final class WeekScreen {
             card.setOnClickListener(pick);
             cells.add(card);
         }
-        sheet.body.addView(ui.grid(cells, app.columns(170)), Ui.match());
+        sheet.body.addView(ui.grid(cells, app.sheetColumns(170)), Ui.match());
     }
 
     /** "ADD +" on a recipe: which day of this week and which meal. */

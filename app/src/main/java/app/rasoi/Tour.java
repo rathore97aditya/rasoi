@@ -152,10 +152,10 @@ final class Tour {
                 "Change amounts with − and +, or tap a picture to correct or remove it.")
                 .press("t-step", "tap − or + on an item.", "Changed. To buy counts the new amount.", "t-home"));
 
-        s.add(new Step(4, 3, false, NONE, "t-sync", "Two phones, one kitchen",
-                "Both phones sync through your Google Sheet, on opening and every few minutes."));
+        s.add(new Step(4, 3, false, NONE, "t-sync", "One kitchen, every device",
+                "Your phones and tablet sync through your Google Sheet, on opening and every few minutes."));
         s.add(new Step(4, 3, false, NONE, "t-names", "Who eats here",
-                "Add your two names, and say whose phone this is. Portions and hunger need this."));
+                "Add your two names, and say whose device this is, or that it is shared. Portions need this."));
         s.add(new Step(4, 3, false, NONE, "t-bill", "Bill reading",
                 "Bills are read on the phone. A free Gemini key, typed here, is optional."));
         s.add(new Step(4, 3, false, NONE, "t-version", "Updates",
@@ -350,9 +350,11 @@ final class Tour {
         if (card != null) root.removeView(card);
         card = card(s, tried);
         final View mine = card;
+        int across = app.getResources().getConfiguration().screenWidthDp;
         final FrameLayout.LayoutParams where = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        where.setMargins(ui.dp(12), ui.dp(12), ui.dp(12), ui.dp(12));
+                ui.dp(Math.min(520, across - 24)), FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        where.setMargins(0, ui.dp(12), 0, ui.dp(12));
         mine.setVisibility(View.INVISIBLE);
         root.addView(mine, where);
         spot.hole = null;
@@ -384,7 +386,7 @@ final class Tour {
                                 + " " + (there[1] + press.getHeight() / 2) + " goes=" + s.goes);
                     }
                     if (middle > root.getHeight() / 2f) {
-                        where.gravity = Gravity.TOP;
+                        where.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
                         where.topMargin = ui.dp(40);
                         mine.setLayoutParams(where);
                     }

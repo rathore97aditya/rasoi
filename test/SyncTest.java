@@ -90,6 +90,23 @@ public class SyncTest {
         sync(a);
         sync(b);
         check(rice(b) == 1.9 && !Cooking.isCooked(b, two.id), "undo reaches the other phone");
+        // a third device, the shared tablet, joins later with its own fresh copy of the samples
+        Store tab = new Store();
+        Seed.apply(tab);
+        sync(tab);
+        check(tab.recipe("seed-roti").name.equals("Phulka (B)"), "tablet takes the edited recipe, not its sample");
+        check(tab.plan(WEEK, WEEK).size() == a.plan(WEEK, WEEK).size() && rice(tab) == rice(a)
+                && tab.extras().isEmpty(), "tablet matches the phones");
+        PlanEntry fromTablet = new PlanEntry();
+        fromTablet.date = WEEK; fromTablet.meal = "S"; fromTablet.title = "Chai";
+        tab.savePlan(fromTablet);
+        tab.delete(one.id);
+        sync(tab);
+        sync(a);
+        sync(b);
+        check(a.plan(WEEK, WEEK).size() == b.plan(WEEK, WEEK).size()
+                && a.plan(WEEK, WEEK).size() == tab.plan(WEEK, WEEK).size(), "both phones get the tablet's changes");
+        check(sync(a) == 0 && sync(b) == 0 && sync(tab) == 0, "all three settle");
         System.out.println("SyncTest: " + checks + " checks passed");
     }
 }
