@@ -1,0 +1,39 @@
+import app.rasoi.core.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
+/** Writes made-up data for the screenshot run: the starting recipes and a few planned meals. */
+public class Sample {
+    public static void main(String[] args) throws Exception {
+        Store store = new Store();
+        Seed.apply(store);
+        String today = Dates.today();
+        plan(store, today, "B", "seed-poha");
+        PlanEntry lunch = plan(store, today, "L", "seed-dal");
+        plan(store, today, "L", "seed-rice");
+        Cooking.cook(store, lunch);
+        String monday = Dates.weekStart(today);
+        String[] ids = {"seed-idli", "seed-rajma", "seed-gobi", "seed-upma", "seed-chole", "seed-khichdi",
+                "seed-paratha", "seed-curdrice", "seed-bhurji"};
+        int next = 0;
+        for (int day = 0; day < 7; day++) {
+            String date = Dates.plusDays(monday, day);
+            if (date.equals(today)) continue;
+            for (String meal : new String[] {"B", "L", "D"}) {
+                if (next % 4 != 3) plan(store, date, meal, ids[next % ids.length]);
+                next++;
+            }
+        }
+        Files.write(Paths.get(args[0]), store.save().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static PlanEntry plan(Store store, String date, String meal, String recipe) throws Exception {
+        PlanEntry p = new PlanEntry();
+        p.date = date;
+        p.meal = meal;
+        p.recipeId = recipe;
+        store.savePlan(p);
+        return p;
+    }
+}

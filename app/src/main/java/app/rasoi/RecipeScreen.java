@@ -185,7 +185,7 @@ final class RecipeScreen {
         picture.setContentDescription("Video preview");
         frame.addView(picture, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        TextView play = ui.text("▶", 24, Ui.CARD);
+        TextView play = ui.text("▶", 24, Ui.ON_PHOTO);
         play.setGravity(Gravity.CENTER);
         play.setBackground(ui.fill(Ui.PRIMARY, 30));
         play.setContentDescription("Open in YouTube");
@@ -359,7 +359,7 @@ final class RecipeScreen {
         }
         frame.addView(photo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        TextView play = ui.text("▶", 24, Ui.CARD);
+        TextView play = ui.text("▶", 24, Ui.ON_PHOTO);
         play.setGravity(Gravity.CENTER);
         play.setBackground(ui.fill(Ui.PRIMARY, 30));
         play.setContentDescription("Open in Instagram");
