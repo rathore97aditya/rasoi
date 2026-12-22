@@ -540,6 +540,11 @@ final class ScanFlow {
     }
 
     private void show(List<Invoice.Line> items, String note) {
+        show(items, note, null);
+    }
+
+    /** after runs once the ticked rows have gone in. */
+    void show(List<Invoice.Line> items, String note, final Runnable after) {
         if (items.isEmpty()) {
             app.message("Nothing to add", note);
             return;
@@ -591,6 +596,7 @@ final class ScanFlow {
                                     x.qty > 0 ? x.qty : 1, x.unit));
                         }
                         add(chosen);
+                        if (after != null && !chosen.isEmpty()) after.run();
                     }
                 })
                 .setNegativeButton("Cancel", null).create();

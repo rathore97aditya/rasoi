@@ -58,6 +58,13 @@ jobs:
           done
           java -cp /tmp/t:/tmp/json.jar SyncTest
           kill $server
+          node test/mock-zepto.js & zepto=$!
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://127.0.0.1:8766/ && break
+            sleep 1
+          done
+          java -cp /tmp/t:/tmp/json.jar ZeptoTest
+          kill $zepto
 
       - name: Build
         run: |

@@ -86,6 +86,15 @@ public final class Invoice {
         return out;
     }
 
+    /** A product as a shop's past order lists it, named and measured the way an invoice row is. */
+    public static Line product(String description, String pack, double count, Collection<String> known) {
+        String all = description.replaceAll("\\s+", " ").trim();
+        boolean food = food("", all);
+        String name = food ? knownName(all, known) : null;
+        if (name == null) name = shorten(all);
+        return new Line(measure(name, (all + " " + pack).trim(), count > 0 ? count : 1), food);
+    }
+
     /** Joins the same thing bought on two lines, and puts what starts unticked at the end. */
     public static List<Line> merge(List<Line> lines) {
         List<Line> out = new ArrayList<Line>();

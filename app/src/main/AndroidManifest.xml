@@ -5,6 +5,9 @@
     <!-- Lets the app hand its own newer version to Android, which still asks you first. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Only for the minute or two while a shop's sign-in page is open. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -22,6 +25,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The "Back to Rasoi" link on the page shown after signing in to a shop. It carries nothing. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="rasoi" android:host="signed-in" />
+            </intent-filter>
             <!-- Makes Rasoi appear when you share an order screenshot or an invoice PDF. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -37,6 +47,10 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <service
+            android:name="app.rasoi.SignInService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
         <receiver
             android:name="app.rasoi.InstallReceiver"
             android:exported="false" />

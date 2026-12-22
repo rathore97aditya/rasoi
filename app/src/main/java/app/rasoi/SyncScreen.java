@@ -61,6 +61,11 @@ final class SyncScreen {
         }
 
         household(page);
+        page.addView(ui.option("Zepto", !demo && ZeptoScreen.connected(app)
+                ? "Connected on this device. See past orders" : "Bring past orders into At home",
+                new View.OnClickListener() {
+                    public void onClick(View v) { new ZeptoScreen(app).open(); }
+                }));
         boolean hasKey = !ScanFlow.geminiKey(app).isEmpty();
         View bill = ui.option("Bill reading", hasKey ? "A Gemini key is saved on this device"
                 : "On this device. Add a free Gemini key to use Gemini too", new View.OnClickListener() {

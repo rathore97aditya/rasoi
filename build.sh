@@ -9,7 +9,8 @@ OUT=build/manual
 rm -rf "$OUT" && mkdir -p "$OUT/classes"
 # A hand build leaves updateRepo empty, which turns the update check off.
 sed -e 's|<manifest |<manifest package="app.rasoi" |' -e "s|\${updateRepo}|${UPDATE_REPO:-}|" \
-    -e '/dataExtractionRules/d' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+    -e '/dataExtractionRules/d' -e '/foregroundServiceType/s| *android:foregroundServiceType="shortService" */>| />|' \
+    app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 # The old Android tools here do not know the Android 12 settings; the Gradle build does.
 cp -r app/src/main/res "$OUT/res" && rm -rf "$OUT"/res/values*-v31
 aapt2 compile --dir "$OUT/res" -o "$OUT/res.zip"
@@ -19,10 +20,11 @@ aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 
 # The two libraries are only downloaded by the Gradle build, so a hand build uses stand-ins.
 mkdir -p "$OUT/stub" && cp tools/PhoneReader.java.stub "$OUT/stub/PhoneReader.java"
 cp tools/PdfText.java.stub "$OUT/stub/PdfText.java"
+cp tools/SignInService.java.stub "$OUT/stub/SignInService.java"
 # Java 8 syntax only, and no lambdas: dalvik-exchange cannot turn them into Android code.
 javac -source 8 -target 8 -encoding UTF-8 -nowarn -bootclasspath "$JAR" -d "$OUT/classes" \
-    $(find app/src/main/java -name '*.java' ! -name PhoneReader.java ! -name PdfText.java) \
-    "$OUT/stub/PhoneReader.java" "$OUT/stub/PdfText.java" "$OUT/gen/app/rasoi/R.java"
+    $(find app/src/main/java -name '*.java' ! -name PhoneReader.java ! -name PdfText.java ! -name SignInService.java) \
+    "$OUT/stub/PhoneReader.java" "$OUT/stub/PdfText.java" "$OUT/stub/SignInService.java" "$OUT/gen/app/rasoi/R.java"
 if javap -c -p $(find "$OUT/classes" -name '*.class') | grep -q invokedynamic; then
     echo "A lambda or method reference slipped in; use an anonymous class." >&2; exit 1
 fi

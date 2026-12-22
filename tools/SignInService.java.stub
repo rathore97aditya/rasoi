@@ -1,0 +1,10 @@
+package app.rasoi;
+
+import android.content.Context;
+
+/** Stands in for SignInService in a hand build, whose older Android tools lack what it uses. */
+public final class SignInService {
+    static void start(Context c) { }
+
+    static void stop(Context c) { }
+}

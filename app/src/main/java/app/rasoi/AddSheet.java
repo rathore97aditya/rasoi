@@ -80,6 +80,13 @@ final class AddSheet {
                     12, Ui.MUTED);
             share.setPadding(ui.dp(6), ui.dp(4), 0, 0);
             sheet.body.addView(share);
+            sheet.body.addView(ui.option("Zepto orders", "Bring in what you already bought",
+                    new View.OnClickListener() {
+                        public void onClick(View v) {
+                            sheet.dialog.dismiss();
+                            new ZeptoScreen(app).open();
+                        }
+                    }));
         }
 
         results = ui.column();
