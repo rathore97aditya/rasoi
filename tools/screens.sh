@@ -56,6 +56,7 @@ open() { $adb shell am force-stop app.rasoi; $adb shell am start -W -n app.rasoi
 $adb shell wm size 1080x2340
 $adb shell wm density 440
 open 45
+shot 0-offer
 open 15
 shot 1-week
 tap "add a side to" && shot 6-side-picker && $adb shell input keyevent BACK && sleep 2 || true
@@ -110,6 +111,21 @@ $adb shell wm size 1080x2340
 $adb shell wm density 440
 open
 tap "Sync" && shot 16-sync-set-up || true
+
+# The whole tour, a picture of every step; your saved data must come out of it unchanged.
+$adb shell wm size 1080x2340
+$adb shell wm density 440
+open
+before=$($adb shell run-as app.rasoi md5sum files/rasoi.json)
+tap "tour of the app" && tapText "Full tour" || true
+for n in $(seq 1 25); do
+    shot "tour-$(printf %02d $n)"
+    tap "tour next" || break
+done
+shot tour-after
+after=$($adb shell run-as app.rasoi md5sum files/rasoi.json)
+echo "data before: $before"
+echo "data after:  $after"
 
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt

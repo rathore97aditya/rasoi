@@ -15,12 +15,14 @@ import android.widget.TextView;
 
 /** A panel that comes up from the bottom: a title, something that scrolls, and a fixed footer. */
 final class Sheet {
+    private final MainActivity app;
     final Dialog dialog;
     final LinearLayout body;
     final LinearLayout footer;
     final ScrollView scroll;
 
     Sheet(MainActivity app, String title) {
+        this.app = app;
         Ui ui = app.ui;
         dialog = new Dialog(app);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -62,6 +64,7 @@ final class Sheet {
     }
 
     void show() {
+        app.sheet = this;
         dialog.show();
         Window w = dialog.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(0));

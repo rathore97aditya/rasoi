@@ -21,6 +21,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import app.rasoi.core.Dates;
+import app.rasoi.core.Demo;
 import app.rasoi.core.Household;
 import app.rasoi.core.Seed;
 import app.rasoi.core.Store;
@@ -71,6 +72,10 @@ public class MainActivity extends Activity {
     Updater updater;
     ScanFlow scan;
     Images images;
+    /** The guided tour while it runs; {@link #store} then holds its sample data. */
+    Tour tour;
+    /** The bottom sheet opened last, so that the tour can point into it and close it. */
+    Sheet sheet;
     /** The dish or grocery a photo is being chosen for. */
     private String photoFor = "";
     /** The recipe a reel cover is being chosen for. */
@@ -120,6 +125,8 @@ public class MainActivity extends Activity {
         if (state != null) scan.cameraUri = state.getString("camera", "");
         build();
         showLastCrash();
+        if (state == null && !Intent.ACTION_SEND.equals(getIntent().getAction())
+                && !Intent.ACTION_SEND_MULTIPLE.equals(getIntent().getAction())) offerTour();
         // Coming back from the recent apps list must not read the same pictures again.
         if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
             shared(getIntent());
@@ -129,10 +136,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putInt("tab", tab);
-        out.putString("week", week);
-        out.putString("day", day);
-        out.putBoolean("atHome", atHome);
+        // Recreated in the middle of the tour, the app comes back where you were before it.
+        out.putInt("tab", tour == null ? tab : tour.tab);
+        out.putString("week", tour == null ? week : tour.week);
+        out.putString("day", tour == null ? day : tour.day);
+        out.putBoolean("atHome", tour == null ? atHome : tour.atHome);
         out.putString("camera", scan.cameraUri);
         out.putString("photoFor", photoFor);
         out.putString("coverFor", coverFor);
@@ -142,6 +150,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (tour != null) tour.end();
         shared(intent);
     }
 
@@ -199,6 +208,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (tour != null) tour.dismiss();
         updater.close();
         super.onDestroy();
     }
@@ -207,7 +217,7 @@ public class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && updater != null) updater.offer();
+        if (hasFocus && updater != null && tour == null) updater.offer();
     }
 
     /** Folding and unfolding lands here: redraw for the new width. */
@@ -215,8 +225,12 @@ public class MainActivity extends Activity {
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         // The colours come with the theme, so a switch between light and dark starts the screen again.
-        if ((config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night) recreate();
-        else build();
+        if ((config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night) {
+            recreate();
+            return;
+        }
+        build();
+        if (tour != null) tour.again();
     }
 
     @Override
@@ -381,7 +395,7 @@ public class MainActivity extends Activity {
         try {
             File tmp = new File(file.getPath() + ".tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) {
-                out.write(store.save().getBytes("UTF-8"));
+                out.write((tour == null ? store : tour.real).save().getBytes("UTF-8"));
                 out.getFD().sync();
             }
             if (!tmp.renameTo(file)) throw new IOException("rename failed");
@@ -392,6 +406,10 @@ public class MainActivity extends Activity {
     }
 
     void changed() {
+        if (tour != null) {
+            redraw();
+            return;
+        }
         save();
         unsynced = true;
         redraw();
@@ -413,7 +431,7 @@ public class MainActivity extends Activity {
     void sync(final boolean askedFor) {
         final String url = prefs.getString("url", "");
         final String key = prefs.getString("key", "");
-        if (url.isEmpty() || key.isEmpty()) return;
+        if (url.isEmpty() || key.isEmpty() || tour != null) return;
         if (syncing) {
             syncAgain = true;
             return;
@@ -451,7 +469,8 @@ public class MainActivity extends Activity {
         int incoming = 0;
         if (error == null) {
             try {
-                incoming = SyncClient.apply(store, response);
+                // An answer can arrive after the tour has started; it belongs to the real data.
+                incoming = SyncClient.apply(tour == null ? store : tour.real, response);
             } catch (Exception e) {
                 error = e;
             }
@@ -467,7 +486,7 @@ public class MainActivity extends Activity {
                 .format(new java.util.Date()));
         if (incoming > 0) {
             save();
-            if (!isDestroyed()) redraw();
+            if (!isDestroyed() && tour == null) redraw();
         }
         // News from the other phone changes the grocery list, so send the list once more.
         if (syncAgain || incoming > 0) {
@@ -547,6 +566,7 @@ public class MainActivity extends Activity {
             }
         });
         b.setContentDescription(label);
+        if (tab == GROCERY) b.setTag("t-add");
         b.setMinimumHeight(ui.dp(56));
         b.setPadding(ui.dp(18), 0, ui.dp(22), 0);
         b.setElevation(ui.dp(6));
@@ -590,7 +610,48 @@ public class MainActivity extends Activity {
 
     /** "You" for the person this phone belongs to, else their name. */
     String who(Household.Person p) {
-        return p.id.equals(prefs.getString("me", "")) ? "You" : p.name;
+        return p.id.equals(me()) ? "You" : p.name;
+    }
+
+    /** The person this phone belongs to, or "". */
+    String me() {
+        return tour != null ? Demo.FIRST : prefs.getString("me", "");
+    }
+
+    // ---- the tour ----
+
+    int tab() {
+        return tab;
+    }
+
+    void startTour(int section) {
+        if (tour == null) Tour.start(this, section);
+    }
+
+    /** Puts your own data and place back. */
+    void tourDone(Tour done) {
+        store = done.real;
+        tour = null;
+        images.offline = false;
+        week = done.week;
+        day = done.day;
+        atHome = done.atHome;
+        showTicked = false;
+        open(done.tab);
+        sync(false);
+    }
+
+    /** Once, the first time this version is opened. */
+    private void offerTour() {
+        if (prefs.getBoolean("tourOffered", false)) return;
+        prefs.edit().putBoolean("tourOffered", true).apply();
+        new AlertDialog.Builder(this).setTitle("New: a tour of Rasoi")
+                .setMessage("See how everything works, with sample meals. Your own data is not touched. "
+                        + "You can replay it any time with ? on the Week tab.")
+                .setPositiveButton("Start", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { startTour(-1); }
+                })
+                .setNegativeButton("Not now", null).show();
     }
 
     void toast(String s) {

@@ -126,7 +126,7 @@ final class Updater {
     void offer() {
         final Update update = available;
         if (update == null || downloading || !resumed || offered == update.versionCode
-                || !activity.hasWindowFocus()) {
+                || !activity.hasWindowFocus() || activity.tour != null) {
             return;
         }
         offered = update.versionCode;

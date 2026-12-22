@@ -74,6 +74,7 @@ final class AddSheet {
                     public void run() { app.scan.takePhoto(); }
                 });
             }
+            ways.setTag("t-ways");
             sheet.body.addView(ways, Ui.match());
             TextView share = ui.text("Or share a Blinkit, Zepto or Amazon invoice straight to Rasoi.",
                     12, Ui.MUTED);

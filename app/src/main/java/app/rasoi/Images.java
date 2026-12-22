@@ -60,6 +60,8 @@ final class Images {
     };
     /** After a failed connection, leave it a minute instead of retrying on every redraw. */
     private volatile long offlineUntil;
+    /** Set during the tour: only pictures already on the phone, nothing is asked of the web. */
+    volatile boolean offline;
 
     Images(Context context, Ui ui) {
         this.context = context.getApplicationContext();
@@ -171,7 +173,7 @@ final class Images {
             return;
         }
         final String web = webKey(name);
-        final boolean ask = fromWeb() && System.currentTimeMillis() >= offlineUntil
+        final boolean ask = !offline && fromWeb() && System.currentTimeMillis() >= offlineUntil
                 && System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
         if (!ask && !own(key).exists() && !shown(name).exists()) return;
         queue = new ArrayList<ImageView>();

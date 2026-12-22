@@ -23,20 +23,25 @@ final class SyncScreen {
     }
 
     void draw(LinearLayout page) {
-        final boolean setUp = !app.prefs.getString("url", "").isEmpty()
+        // The tour shows the screen as it looks once set up, without your link, key or status.
+        final boolean demo = app.tour != null;
+        final boolean setUp = demo || !app.prefs.getString("url", "").isEmpty()
                 && !app.prefs.getString("key", "").isEmpty();
-        final TextView status = ui.text(app.prefs.getString("status", "Not set up yet"), 13, Ui.MUTED);
+        final TextView status = ui.text(demo ? "Synced a minute ago"
+                : app.prefs.getString("status", "Not set up yet"), 13, Ui.MUTED);
         page.addView(ui.header("Sync", status), Ui.match());
-        app.onSyncStatus(new Runnable() {
+        if (!demo) app.onSyncStatus(new Runnable() {
             public void run() { status.setText(app.prefs.getString("status", "")); }
         });
 
         if (setUp && !app.editSync) {
             LinearLayout.LayoutParams p = Ui.match();
             p.setMargins(0, ui.dp(8), 0, ui.dp(8));
-            page.addView(ui.button("Sync now", true, new View.OnClickListener() {
+            View now = ui.button("Sync now", true, new View.OnClickListener() {
                 public void onClick(View v) { app.sync(true); }
-            }), p);
+            });
+            now.setTag("t-sync");
+            page.addView(now, p);
             page.addView(ui.option("Set up the other phone", "Send it the setup code",
                     new View.OnClickListener() {
                         public void onClick(View v) {
@@ -56,10 +61,12 @@ final class SyncScreen {
 
         household(page);
         boolean hasKey = !ScanFlow.geminiKey(app).isEmpty();
-        page.addView(ui.option("Bill reading", hasKey ? "A Gemini key is saved on this phone"
+        View bill = ui.option("Bill reading", hasKey ? "A Gemini key is saved on this phone"
                 : "On this phone. Add a free Gemini key to use Gemini too", new View.OnClickListener() {
             public void onClick(View v) { ScanFlow.keyDialog(app, null); }
-        }));
+        });
+        bill.setTag("t-bill");
+        page.addView(bill);
         final boolean web = app.images.fromWeb();
         page.addView(ui.option("Food photos", web ? "Fetched from Wikipedia. Tap to stop"
                 : "Not fetched. Tap to fetch again", new View.OnClickListener() {
@@ -77,11 +84,16 @@ final class SyncScreen {
                         ? "No photos from the web yet." : "From Wikimedia Commons.\n\n" + all.toString().trim()));
             }
         }));
-        page.addView(ui.option("Version " + app.updater.versionName, app.updater.enabled()
+        View version = ui.option("Version " + app.updater.versionName, app.updater.enabled()
                 ? "Updates are offered automatically. Tap to check now" : "Hand build, no updates",
                 new View.OnClickListener() {
                     public void onClick(View v) { app.updater.check(true); }
-                }));
+                });
+        version.setTag("t-version");
+        page.addView(version);
+        page.addView(ui.option("Take the tour", "How everything works, on sample data", new View.OnClickListener() {
+            public void onClick(View v) { Tour.menu(app); }
+        }));
     }
 
     /** The two people who eat, and which of them holds this phone. */
@@ -89,7 +101,7 @@ final class SyncScreen {
         final List<Household.Person> people = Household.people(app.store);
         String detail = "Add two names to set portions";
         if (!people.isEmpty()) {
-            String me = app.prefs.getString("me", "");
+            String me = app.me();
             detail = people.get(0).name + " and " + people.get(1).name;
             boolean known = false;
             for (Household.Person p : people) {
@@ -99,12 +111,14 @@ final class SyncScreen {
             }
             if (!known) detail += ". Tap to say whose phone this is";
         }
-        page.addView(ui.option("Who eats", detail, new View.OnClickListener() {
+        View row = ui.option("Who eats", detail, new View.OnClickListener() {
             public void onClick(View v) {
                 if (people.isEmpty()) names(people);
                 else owner(people);
             }
-        }));
+        });
+        row.setTag("t-names");
+        page.addView(row);
     }
 
     private void owner(final List<Household.Person> people) {

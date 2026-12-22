@@ -80,7 +80,9 @@ final class PantryScreen {
         TextView name = ui.medium(label, 13, Ui.PRIMARY);
         name.setPadding(ui.dp(4), ui.dp(10), 0, ui.dp(2));
         page.addView(name);
-        page.addView(ui.grid(cells, app.columns(112)), Ui.match());
+        View grid = ui.grid(cells, app.columns(112));
+        grid.setTag("t-home");
+        page.addView(grid, Ui.match());
     }
 
     /** What was ticked on "To buy" lately, folded into one line until asked for. */
@@ -132,6 +134,7 @@ final class PantryScreen {
         }
         LinearLayout.LayoutParams p = Ui.match();
         p.setMargins(0, 0, 0, ui.dp(4));
+        card.setTag("t-ticked");
         page.addView(card, p);
     }
 

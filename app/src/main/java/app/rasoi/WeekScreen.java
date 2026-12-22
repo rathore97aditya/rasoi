@@ -88,6 +88,17 @@ final class WeekScreen {
             public void onClick(View v) { show(Dates.weekStart(Dates.today())); }
         });
         row.addView(words, Ui.weight());
+        TextView help = ui.medium("?", 18, Ui.TEXT);
+        help.setGravity(Gravity.CENTER);
+        help.setBackground(ui.pressable(ui.fill(Ui.CARD, 22), 22));
+        help.setContentDescription("tour of the app");
+        help.setFocusable(true);
+        help.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { Tour.menu(app); }
+        });
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44));
+        hp.setMargins(0, 0, ui.dp(8), 0);
+        row.addView(help, hp);
         row.addView(ui.iconButton(R.drawable.ic_previous, "previous week", new View.OnClickListener() {
             public void onClick(View v) { show(Dates.plusDays(app.week, -7)); }
         }));
@@ -98,6 +109,7 @@ final class WeekScreen {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         np.setMargins(ui.dp(8), 0, 0, 0);
         row.addView(next, np);
+        row.setTag("t-weekhead");
         page.addView(row, Ui.match());
     }
 
@@ -149,6 +161,7 @@ final class WeekScreen {
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { unfold(date); }
         });
+        row.setTag("t-day");
         return row;
     }
 
@@ -225,12 +238,14 @@ final class WeekScreen {
                 public void onClick(View v) { pickEaters(date, meal, slot, people); }
             });
             who.setContentDescription("who eats " + slot + ": " + label);
+            who.setTag("t-who");
             head.addView(who);
         }
         ImageView plus = ui.icon(R.drawable.ic_add, Ui.PRIMARY);
         plus.setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10));
         plus.setBackground(ui.pressable(ui.fill(Ui.CARD, 20), 20));
         plus.setContentDescription("add to " + slot);
+        plus.setTag("t-plus");
         plus.setFocusable(true);
         plus.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { pickDish(date, meal, slot); }
@@ -303,6 +318,7 @@ final class WeekScreen {
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { dishMenu(entry, recipe, name); }
         });
+        row.setTag("t-dish");
         return row;
     }
 
@@ -315,6 +331,7 @@ final class WeekScreen {
         circle.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
         area.addView(circle, new FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER));
         area.setContentDescription(cooked ? name + " is cooked, tap to undo" : "mark " + name + " cooked");
+        area.setTag("t-tick");
         area.setFocusable(true);
         area.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -337,6 +354,7 @@ final class WeekScreen {
         plans.addView(ui.iconButton(R.drawable.ic_copy, "Copy last week", false, new View.OnClickListener() {
             public void onClick(View v) { copyLastWeek(); }
         }), b);
+        plans.setTag("t-plan");
         page.addView(plans, spaced(18));
     }
 
@@ -396,7 +414,7 @@ final class WeekScreen {
     }
 
     /** Everyday sides as one-tap chips, then picture cards of main courses, this meal's first. */
-    private void pickDish(final String date, final String meal, final String slot) {
+    void pickDish(final String date, final String meal, final String slot) {
         final Sheet sheet = new Sheet(app, "Add to " + slot);
         LinearLayout quick = ui.row();
         quick(quick, sheet, "★ Suggest", new Runnable() {
@@ -408,6 +426,7 @@ final class WeekScreen {
         quick(quick, sheet, "Type it", new Runnable() {
             public void run() { typeDish(date, meal, false); }
         });
+        quick.setTag("t-quick");
         sheet.body.addView(quick, Ui.match());
 
         sideChips(sheet, date, meal);
@@ -738,10 +757,11 @@ final class WeekScreen {
     }
 
     /** For each of you: usual (nothing to tap), light, very hungry, or eating out. */
-    private void pickEaters(final String date, final String meal, String slot,
+    void pickEaters(final String date, final String meal, String slot,
                             final List<Household.Person> people) {
         final Sheet sheet = new Sheet(app, slot);
         final LinearLayout box = ui.column();
+        box.setTag("t-eaters");
         sheet.body.addView(box, Ui.match());
         drawPlates(box, date, meal, people);
         TextView note = ui.text("Light is three quarters of your usual, very hungry is a quarter more.",
@@ -803,7 +823,7 @@ final class WeekScreen {
     }
 
     /** Both of you side by side, saved for this dish, with the total below. */
-    private void portionSheet(final PlanEntry entry, final Recipe recipe,
+    void portionSheet(final PlanEntry entry, final Recipe recipe,
                               final List<Household.Person> people) {
         final Sheet sheet = new Sheet(app, recipe.name);
         final boolean[] changed = {false};
@@ -816,6 +836,7 @@ final class WeekScreen {
         about.setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(8));
         sheet.body.addView(about);
         final LinearLayout both = ui.column();
+        both.setTag("t-portions");
         sheet.body.addView(both, Ui.match());
         drawPortions(both, entry, recipe, people, changed);
         sheet.footer.addView(ui.button("Done", true, new View.OnClickListener() {

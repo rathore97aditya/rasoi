@@ -808,6 +808,18 @@ public class CoreTest {
                 && Household.unitWord(1.5, dal).equals("katoris"), "words");
     }
 
+    static void demo() throws Exception {
+        for (String today : new String[] {"2026-12-21", "2026-12-23", "2026-12-27"}) {
+            Store d = Demo.sample(today);
+            String week = Dates.weekStart(today);
+            check(Household.people(d).size() == 2 && d.plan(today, today).size() == 6, "sample day " + today);
+            check(!GroceryPlanner.build(d, week).isEmpty() && d.extras().size() == 1, "something to buy");
+            check(Basket.ticked(d, week).size() == 2, "something ticked " + Basket.ticked(d, week).size());
+            check(!d.recipe("seed-dal").video.isEmpty() && !d.recipe("seed-dal").reel.isEmpty(), "videos");
+            check(Household.hunger(d, today, "D", Demo.FIRST) == Household.HUNGRY, "hungry dinner");
+        }
+    }
+
     static void hunger() throws Exception {
         String week = "2026-12-21";
         Store s = new Store();
@@ -886,6 +898,7 @@ public class CoreTest {
         household();
         units();
         hunger();
+        demo();
         basket();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");

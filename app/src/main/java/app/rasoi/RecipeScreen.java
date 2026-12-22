@@ -59,6 +59,7 @@ final class RecipeScreen {
         EditText search = ui.search("Search dishes or ingredients", app.recipeSearch);
         LinearLayout.LayoutParams sp = Ui.match();
         sp.setMargins(0, ui.dp(8), 0, ui.dp(8));
+        search.setTag("t-search");
         page.addView(search, sp);
         Ui.watch(search, new Ui.Text() {
             public void changed(String s) {
@@ -145,6 +146,7 @@ final class RecipeScreen {
         card.addView(about);
         card.setFocusable(true);
         card.setContentDescription("open " + r.name);
+        card.setTag("t-card");
         card.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { view(r.id); }
         });
@@ -179,6 +181,7 @@ final class RecipeScreen {
                 public void onClick(View v) { previewReel(r); }
             });
         }
+        video.setTag("t-video");
         sheet.body.addView(video, Ui.match());
         sheet.body.addView(ui.heading("Ingredients"));
         for (Ingredient i : r.ingredients) {
@@ -225,6 +228,7 @@ final class RecipeScreen {
                 }
             }
         }), mp);
+        actions.setTag("t-actions");
         sheet.footer.addView(actions, Ui.match());
         sheet.show();
     }

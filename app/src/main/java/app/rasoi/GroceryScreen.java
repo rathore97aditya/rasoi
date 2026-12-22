@@ -55,6 +55,12 @@ final class GroceryScreen {
         under.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { show(Dates.weekStart(Dates.today())); }
         });
+        View share = ui.more(new String[] {"Share list"}, new Ui.Picked() {
+            public void pick(int index) {
+                app.share("Grocery list", GroceryPlanner.shareText(app.store, app.week));
+            }
+        });
+        share.setTag("t-more");
         return ui.header("Grocery", under,
                 ui.iconButton(R.drawable.ic_previous, "previous week", new View.OnClickListener() {
                     public void onClick(View v) { show(Dates.plusDays(app.week, -7)); }
@@ -62,11 +68,7 @@ final class GroceryScreen {
                 ui.iconButton(R.drawable.ic_next, "next week", new View.OnClickListener() {
                     public void onClick(View v) { show(Dates.plusDays(app.week, 7)); }
                 }),
-                ui.more(new String[] {"Share list"}, new Ui.Picked() {
-                    public void pick(int index) {
-                        app.share("Grocery list", GroceryPlanner.shareText(app.store, app.week));
-                    }
-                }));
+                share);
     }
 
     /** The two views, side by side; the open one is filled. */
@@ -78,6 +80,7 @@ final class GroceryScreen {
         row.addView(view("At home", true), Ui.weight());
         LinearLayout.LayoutParams p = Ui.match();
         p.setMargins(0, ui.dp(8), 0, ui.dp(12));
+        row.setTag("t-switch");
         page.addView(row, p);
     }
 
@@ -231,6 +234,7 @@ final class GroceryScreen {
             }
         });
         row.addView(area, new LinearLayout.LayoutParams(ui.dp(44), ui.dp(48)));
+        row.setTag("t-buy");
         return row;
     }
 }
