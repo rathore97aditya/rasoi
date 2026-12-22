@@ -205,7 +205,8 @@ public final class Suggester {
         double bestScore = 0;
         boolean wantsRice = LEGUME.matcher(main.name).find();
         for (Recipe side : recipes) {
-            if (!side.side || !side.meals.contains(meal) || !vegetarian(side)) continue;
+            // Only roti, rice and the like make up for a main without a grain; curd or salad do not.
+            if (!side.side || !side.meals.contains(meal) || !vegetarian(side) || !hasGrain(side)) continue;
             boolean rice = false;
             for (Ingredient i : side.ingredients) rice |= GroceryPlanner.normalise(i.name).contains("rice");
             double score = coverage(side, 2.0 / side.servings, null) + jitter(side, date, meal)

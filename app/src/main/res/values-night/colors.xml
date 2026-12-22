@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#FFB59C</color>
+    <color name="on_primary">#5C1A00</color>
+    <color name="tint">#6E2F17</color>
+    <color name="on_tint">#FFDBCF</color>
+    <color name="surface">#181210</color>
+    <color name="card">#251D1A</color>
+    <color name="bar">#2A211E</color>
+    <color name="text">#F1DFDA</color>
+    <color name="muted">#D0BBB4</color>
+    <color name="outline">#53433F</color>
+    <color name="ripple">#2AF1DFDA</color>
+</resources>

@@ -78,6 +78,11 @@ picture is credited. None are stored in this repository, so the download stays t
 new dishes get pictures too. Offline, or with fetching switched off, an emoji stands in (or the
 picture the phone already had). Your own photo replaces the web one on that phone only.
 
+## Week screen
+Today is open, each meal split into main course and sides; the other days are one line each and open
+on a tap. Curd, salad and fruit are side recipes, so they reach the grocery list like any dish.
+A push to a `claude/screens-` branch runs the app on an emulator and takes pictures of it.
+
 ## Sync options
 1. **Google Sheet + Apps Script (picked).** Free, no server, no Google Cloud project, and Claude can
    read the sheet with your Drive connection. Weak points: a shared phrase instead of sign-in, a few

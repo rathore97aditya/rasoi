@@ -27,7 +27,7 @@ public class SyncTest {
         Seed.apply(b);
         sync(a);
         check(sync(b) == 0, "same seeds, nothing new");
-        check(a.recipes().size() == 15 && b.recipes().size() == 15, "no duplicate seeds");
+        check(a.recipes().size() == 18 && b.recipes().size() == 18, "no duplicate seeds");
 
         PlanEntry p = new PlanEntry();
         p.date = WEEK; p.meal = "D"; p.recipeId = "seed-dal"; p.servings = 2;

@@ -478,7 +478,11 @@ public class CoreTest {
 
         Store starters = new Store();
         Seed.apply(starters);
-        for (Recipe r : starters.recipes()) check(Photos.pick(r.name) != null, "picked photo for " + r.name);
+        for (Recipe r : starters.recipes()) {
+            if (java.util.Arrays.asList(Seed.QUICK_SIDES).contains(r.name)) check(r.side, r.name + " is a side");
+            else check(Photos.pick(r.name) != null, "picked photo for " + r.name);
+        }
+        sides();
         check(Photos.pick("POHA").equals(Photos.pick("poha")) && Photos.pick("Kadhi") == null, "picks by name");
         check(Photos.pickUrl("A & B.jpg").endsWith("titles=File%3AA+%26+B.jpg")
                 && Photos.pickUrl("a").contains("iiurlwidth=500"), "a small copy is asked for");
@@ -498,6 +502,44 @@ public class CoreTest {
                 + "\"https://thumb.wikimedia.org.example.com/a.jpg\"}}]}}") == null, "look-alike refused");
         check(Photos.pickCredit(picked, "Aloo gobi.jpg").equals("Paul Goyette, CC0")
                 && Photos.pickCredit(picked, "A.jpg").equals("CC0"), "author filled in");
+    }
+
+    static void sides() throws Exception {
+        Store s = new Store();
+        Seed.apply(s);
+        int recipes = s.recipes().size();
+        Seed.addSides(s);
+        check(s.recipes().size() == recipes, "sides added once");
+        s.delete("seed-side-salad");
+        Seed.addSides(s);
+        check(s.recipes().size() == recipes - 1, "a deleted side stays deleted");
+        Store mine = new Store();
+        Recipe curd = new Recipe();
+        curd.name = "curd";
+        mine.saveRecipe(curd);
+        Seed.addSides(mine);
+        check(mine.recipes().size() == 3, "your own curd is not doubled");
+
+        PlanEntry typed = new PlanEntry();
+        typed.date = "2026-03-02";
+        typed.title = "Pickle";
+        typed.side = true;
+        s.savePlan(typed);
+        PlanEntry main = new PlanEntry();
+        main.date = "2026-03-02";
+        main.title = "Leftovers";
+        s.savePlan(main);
+        Store again = new Store();
+        again.load(s.save());
+        List<PlanEntry> day = again.plan("2026-03-02", "2026-03-02");
+        check(day.size() == 2 && day.get(0).isSide(null) && !day.get(1).isSide(null), "typed side kept");
+        check(day.get(1).isSide(s.recipe("seed-roti")) && !day.get(0).isSide(s.recipe("seed-dal")),
+                "a recipe says whether it is a side");
+        for (Suggester.Pick p : Suggester.week(s, "2026-03-02", "2026-03-02", 0, 3)) {
+            if (p.side != null) {
+                check(!java.util.Arrays.asList(Seed.QUICK_SIDES).contains(p.side.name), "grain side " + p.side.name);
+            }
+        }
     }
 
     // ---- recipe videos ----
@@ -623,7 +665,7 @@ public class CoreTest {
         Store s = new Store();
         Seed.apply(s);
         int recipes = s.recipes().size();
-        check(recipes == 15, "seed count " + recipes);
+        check(recipes == 18, "seed count " + recipes);
         Seed.apply(s);
         check(s.recipes().size() == recipes, "seed twice");
         for (Recipe r : s.recipes()) {

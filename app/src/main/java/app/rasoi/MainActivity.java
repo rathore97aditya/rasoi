@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -39,13 +40,18 @@ import java.io.StringWriter;
  */
 public class MainActivity extends Activity {
     private static final String[] TABS = {"Week", "Grocery", "Recipes", "Pantry", "Sync"};
-    private static final String[] ICONS = {"📅", "🛒", "🍲", "🥕", "🔄"};
+    private static final int[] ICONS = {R.drawable.ic_week, R.drawable.ic_grocery, R.drawable.ic_recipes,
+            R.drawable.ic_pantry, R.drawable.ic_sync};
     private static final int PHOTO = 21, COVER = 22;
 
     Store store;
     Ui ui;
     /** Monday of the week on screen. */
     String week;
+    /** The day whose meals are shown large on the Week tab; empty means today. */
+    String day = "";
+    /** Light or dark, as the screen was last drawn. */
+    private int night;
     /** Half-typed text survives a redraw. */
     String groceryDraft = "";
     String pantryDraft = "";
@@ -89,11 +95,13 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("rasoi", Context.MODE_PRIVATE);
         keepCrashReports();
         ui = new Ui(this);
+        night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         images = new Images(this, ui);
         week = Dates.weekStart(Dates.today());
         if (state != null) {
             tab = state.getInt("tab", 0);
             week = state.getString("week", week);
+            day = state.getString("day", "");
             photoFor = state.getString("photoFor", "");
             coverFor = state.getString("coverFor", "");
         }
@@ -115,6 +123,7 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putInt("tab", tab);
         out.putString("week", week);
+        out.putString("day", day);
         out.putString("camera", scan.cameraUri);
         out.putString("photoFor", photoFor);
         out.putString("coverFor", coverFor);
@@ -196,7 +205,9 @@ public class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
-        build();
+        // The colours come with the theme, so a switch between light and dark starts the screen again.
+        if ((config.uiMode & Configuration.UI_MODE_NIGHT_MASK) != night) recreate();
+        else build();
     }
 
     @Override
@@ -326,6 +337,8 @@ public class MainActivity extends Activity {
         if (file.exists()) {
             try {
                 store.load(read(file));
+                Seed.addSides(store);
+                save();
                 return;
             } catch (Exception e) {
                 // Keep the unreadable file for recovery instead of writing over it.
@@ -477,44 +490,57 @@ public class MainActivity extends Activity {
         root.addView(middle, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout nav = ui.row();
-        nav.setBackgroundColor(Ui.CARD);
-        nav.setPadding(ui.dp(2), ui.dp(4), ui.dp(2), ui.dp(4));
-        for (int i = 0; i < TABS.length; i++) {
-            final int index = i;
-            TextView item = ui.text(ICONS[i] + "\n" + TABS[i], 12, i == tab ? Ui.PRIMARY : Ui.MUTED);
-            item.setGravity(Gravity.CENTER);
-            item.setLines(2);
-            item.setMinHeight(ui.dp(52));
-            item.setContentDescription(TABS[i]);
-            if (i == tab) {
-                item.setTypeface(Typeface.DEFAULT_BOLD);
-                item.setBackground(ui.fill(Ui.TINT, 18));
-            }
-            item.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { open(index); }
-            });
-            nav.addView(item, Ui.weight());
-        }
+        nav.setBackgroundColor(Ui.BAR);
+        nav.setPadding(ui.dp(2), ui.dp(8), ui.dp(2), ui.dp(8));
+        for (int i = 0; i < TABS.length; i++) nav.addView(navItem(i), Ui.weight());
         root.addView(nav, Ui.match());
         setContentView(root);
+        // Dark icons on the light navigation bar (the flag is from Android 8).
+        if (night != Configuration.UI_MODE_NIGHT_YES) {
+            View decor = getWindow().getDecorView();
+            decor.setSystemUiVisibility(decor.getSystemUiVisibility() | 0x10);
+        }
         fill();
+    }
+
+    /** One tab: its icon in a pill that is filled for the open tab, the name underneath. */
+    private View navItem(final int index) {
+        boolean on = index == tab;
+        LinearLayout item = ui.column();
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        ImageView icon = ui.icon(ICONS[index], on ? Ui.ON_TINT : Ui.MUTED);
+        icon.setBackground(ui.fill(on ? Ui.TINT : Ui.BAR, 16));
+        icon.setPadding(0, ui.dp(4), 0, ui.dp(4));
+        item.addView(icon, new LinearLayout.LayoutParams(ui.dp(60), ui.dp(32)));
+        TextView name = ui.text(TABS[index], 12, on ? Ui.TEXT : Ui.MUTED);
+        if (on) name.setTypeface(Ui.MEDIUM);
+        name.setPadding(0, ui.dp(3), 0, 0);
+        name.setGravity(Gravity.CENTER);
+        item.addView(name);
+        item.setContentDescription(TABS[index]);
+        item.setSelected(on);
+        item.setFocusable(true);
+        item.setBackground(ui.pressable(ui.fill(Ui.BAR, 16), 16));
+        item.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { open(index); }
+        });
+        return item;
     }
 
     /** The floating "+" that adds whatever the tab is about, or null where there is nothing to add. */
     private View plusButton() {
-        final String label = tab == 1 || tab == PANTRY ? "+  Add items" : tab == 2 ? "+  New recipe" : null;
+        String label = tab == 1 || tab == PANTRY ? "Add items" : tab == 2 ? "New recipe" : null;
         if (label == null) return null;
-        TextView t = ui.button(label, true, new View.OnClickListener() {
+        View b = ui.iconButton(R.drawable.ic_add, label, true, new View.OnClickListener() {
             public void onClick(View v) {
                 if (tab == 2) new RecipeScreen(MainActivity.this).add();
                 else new AddSheet(MainActivity.this, tab == PANTRY).show();
             }
         });
-        t.setMinHeight(ui.dp(54));
-        t.setPadding(ui.dp(22), 0, ui.dp(22), 0);
-        t.setBackground(ui.fill(Ui.PRIMARY, 27));
-        t.setElevation(ui.dp(8));
-        return t;
+        b.setMinimumHeight(ui.dp(56));
+        b.setPadding(ui.dp(18), 0, ui.dp(22), 0);
+        b.setElevation(ui.dp(6));
+        return b;
     }
 
     void open(int index) {
@@ -554,7 +580,7 @@ public class MainActivity extends Activity {
     /** The arrows and date range at the top of the Week and Grocery tabs. */
     void weekSwitcher(LinearLayout page) {
         LinearLayout row = ui.row();
-        row.addView(ui.button("<", false, new View.OnClickListener() {
+        row.addView(ui.iconButton(R.drawable.ic_previous, "previous week", new View.OnClickListener() {
             public void onClick(View v) { week = Dates.plusDays(week, -7); build(); }
         }));
         boolean current = week.equals(Dates.weekStart(Dates.today()));
@@ -565,7 +591,7 @@ public class MainActivity extends Activity {
             public void onClick(View v) { week = Dates.weekStart(Dates.today()); build(); }
         });
         row.addView(label, Ui.weight());
-        row.addView(ui.button(">", false, new View.OnClickListener() {
+        row.addView(ui.iconButton(R.drawable.ic_next, "next week", new View.OnClickListener() {
             public void onClick(View v) { week = Dates.plusDays(week, 7); build(); }
         }));
         page.addView(row, Ui.match());
