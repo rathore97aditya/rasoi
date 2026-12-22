@@ -51,7 +51,11 @@ jobs:
           javac -nowarn -d /tmp/t -cp /tmp/json.jar app/src/main/java/app/rasoi/core/*.java test/*.java
           java -cp /tmp/t:/tmp/json.jar CoreTest
           node test/mock-server.js & server=$!
-          sleep 2
+          # A fixed pause was sometimes too short on a busy machine, so wait until it answers.
+          for i in $(seq 1 30); do
+            curl -s -o /dev/null http://127.0.0.1:8765/ && break
+            sleep 1
+          done
           java -cp /tmp/t:/tmp/json.jar SyncTest
           kill $server
 
