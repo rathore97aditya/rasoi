@@ -471,7 +471,7 @@ final class RecipeScreen {
         form.addView(row, Ui.match());
 
         final CheckBox side = new CheckBox(app);
-        side.setText("Side dish, served with a main (like roti or rice)");
+        side.setText("Never suggest on its own (like roti, rice or curd)");
         side.setTextSize(13);
         side.setChecked(r.side);
         form.addView(side, Ui.match());

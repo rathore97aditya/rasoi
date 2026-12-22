@@ -13,6 +13,9 @@ public class Sample {
         PlanEntry lunch = plan(store, today, "L", "seed-dal");
         plan(store, today, "L", "seed-rice");
         Cooking.cook(store, lunch);
+        plan(store, today, "L", "seed-side-curd");
+        plan(store, today, "D", "seed-roti");
+        plan(store, today, "D", "seed-bhurji");
         String monday = Dates.weekStart(today);
         String[] ids = {"seed-idli", "seed-rajma", "seed-gobi", "seed-upma", "seed-chole", "seed-khichdi",
                 "seed-paratha", "seed-curdrice", "seed-bhurji"};

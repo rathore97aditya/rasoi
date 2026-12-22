@@ -130,12 +130,9 @@ final class WeekScreen {
         for (String meal : MEALS) {
             List<PlanEntry> dishes = in(plan, date, meal);
             String first = "";
-            for (PlanEntry e : dishes) {
-                Recipe r = recipe(e);
-                if (!e.isSide(r)) {
-                    first = name(e, r);
-                    break;
-                }
+            for (PlanEntry e : mains(dishes)) {
+                first = name(e, recipe(e));
+                break;
             }
             if (first.isEmpty() && !dishes.isEmpty()) first = name(dishes.get(0), recipe(dishes.get(0)));
             if (!first.isEmpty()) line.append(line.length() == 0 ? "" : "  ·  ").append(first);
@@ -220,10 +217,8 @@ final class WeekScreen {
         card.addView(head, spaced(8));
 
         List<PlanEntry> sides = new ArrayList<PlanEntry>();
-        for (PlanEntry e : dishes) {
-            if (e.isSide(recipe(e))) sides.add(e);
-            else card.addView(dishRow(date, e, false), spaced(2));
-        }
+        for (PlanEntry e : mains(dishes)) card.addView(dishRow(date, e, false), spaced(2));
+        for (PlanEntry e : dishes) if (e.isSide(recipe(e))) sides.add(e);
         if (!sides.isEmpty()) {
             TextView label = ui.text("Sides", 12, Ui.MUTED);
             label.setPadding(0, ui.dp(4), 0, 0);
@@ -241,6 +236,17 @@ final class WeekScreen {
         });
         card.addView(more, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** The main course of a meal: the dal or sabzi first, then its rice or roti. */
+    private List<PlanEntry> mains(List<PlanEntry> dishes) {
+        List<PlanEntry> first = new ArrayList<PlanEntry>(), then = new ArrayList<PlanEntry>();
+        for (PlanEntry e : dishes) {
+            Recipe r = recipe(e);
+            if (!e.isSide(r)) (r != null && r.side ? then : first).add(e);
+        }
+        first.addAll(then);
+        return first;
     }
 
     /** Picture, name, and a circle to tick once it is cooked. Tap the row for everything else. */
@@ -380,10 +386,14 @@ final class WeekScreen {
 
         sideChips(sheet, date, meal);
         List<Recipe> suited = new ArrayList<Recipe>(), others = new ArrayList<Recipe>();
+        List<Recipe> staples = new ArrayList<Recipe>();
         for (Recipe r : app.store.recipes()) {
             if (!r.side) (r.meals.contains(meal) ? suited : others).add(r);
+            else if (!r.underSides()) staples.add(r);
         }
-        dishes(sheet, date, meal, "Main course", suited);
+        sheet.body.addView(ui.heading("Main course"));
+        chips(sheet, date, meal, staples);
+        dishes(sheet, date, meal, null, suited);
         dishes(sheet, date, meal, "Other dishes", others);
         sheet.show();
     }
@@ -401,23 +411,28 @@ final class WeekScreen {
         sheet.show();
     }
 
-    /** Every side recipe, the everyday ones first. One tap adds it. */
-    private void sideChips(final Sheet sheet, final String date, final String meal) {
-        List<Recipe> sides = new ArrayList<Recipe>();
+    /** The side dishes, the everyday ones first. */
+    private void sideChips(Sheet sheet, String date, String meal) {
+        List<Recipe> sides = new ArrayList<Recipe>(), rest = new ArrayList<Recipe>();
         for (String name : Seed.QUICK_SIDES) {
-            for (Recipe r : app.store.recipes()) if (r.side && r.name.equalsIgnoreCase(name)) sides.add(r);
+            for (Recipe r : app.store.recipes()) if (r.underSides() && r.name.equalsIgnoreCase(name)) sides.add(r);
         }
-        List<Recipe> rest = new ArrayList<Recipe>();
         for (Recipe r : app.store.recipes()) {
             boolean everyday = false;
             for (Recipe s : sides) everyday |= s.id.equals(r.id);
-            if (r.side && !everyday) rest.add(r);
+            if (r.underSides() && !everyday) rest.add(r);
         }
         sides.addAll(rest);
         if (sides.isEmpty()) return;
         sheet.body.addView(ui.heading("Sides"));
+        chips(sheet, date, meal, sides);
+    }
+
+    /** One tap on a name adds it to the meal. */
+    private void chips(final Sheet sheet, final String date, final String meal, List<Recipe> list) {
+        if (list.isEmpty()) return;
         List<View> cells = new ArrayList<View>();
-        for (final Recipe r : sides) {
+        for (final Recipe r : list) {
             cells.add(chip("+ " + r.name, new View.OnClickListener() {
                 public void onClick(View v) {
                     sheet.dialog.dismiss();

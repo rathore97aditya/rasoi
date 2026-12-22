@@ -107,7 +107,7 @@ public final class Suggester {
         return true;
     }
 
-    private static boolean hasGrain(Recipe r) {
+    static boolean hasGrain(Recipe r) {
         for (Ingredient i : r.ingredients) if (GRAIN.matcher(i.name).find()) return true;
         return false;
     }

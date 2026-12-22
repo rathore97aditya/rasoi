@@ -12,6 +12,6 @@ public final class PlanEntry {
     public boolean side;
 
     public boolean isSide(Recipe recipe) {
-        return recipe != null ? recipe.side : side;
+        return recipe != null ? recipe.underSides() : side && !Recipe.looksLikeSide(title);
     }
 }

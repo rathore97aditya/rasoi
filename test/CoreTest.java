@@ -533,8 +533,17 @@ public class CoreTest {
         again.load(s.save());
         List<PlanEntry> day = again.plan("2026-03-02", "2026-03-02");
         check(day.size() == 2 && day.get(0).isSide(null) && !day.get(1).isSide(null), "typed side kept");
-        check(day.get(1).isSide(s.recipe("seed-roti")) && !day.get(0).isSide(s.recipe("seed-dal")),
+        check(day.get(1).isSide(s.recipe("seed-side-curd")) && !day.get(0).isSide(s.recipe("seed-dal")),
                 "a recipe says whether it is a side");
+        check(!day.get(0).isSide(s.recipe("seed-roti")) && !day.get(0).isSide(s.recipe("seed-rice")),
+                "rice and roti are main course");
+        check(s.recipe("seed-roti").side && s.recipe("seed-rice").side, "still only suggested beside a main");
+        for (Recipe r : s.recipes()) {
+            check(r.underSides() == java.util.Arrays.asList(Seed.QUICK_SIDES).contains(r.name),
+                    "under sides: " + r.name);
+        }
+        day.get(0).title = "Roti";
+        check(!day.get(0).isSide(null), "a typed roti is main course too");
         for (Suggester.Pick p : Suggester.week(s, "2026-03-02", "2026-03-02", 0, 3)) {
             if (p.side != null) {
                 check(!java.util.Arrays.asList(Seed.QUICK_SIDES).contains(p.side.name), "grain side " + p.side.name);
