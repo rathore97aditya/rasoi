@@ -15,6 +15,15 @@
     <!-- Only for the minute or two while a shop's sign-in page is open. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
+    <!-- So a shop's app can be opened even when it does not take a search link. -->
+    <queries>
+        <package android:name="com.zeptoconsumerapp" />
+        <package android:name="com.grofers.customerapp" />
+        <package android:name="in.swiggy.android" />
+        <package android:name="in.swiggy.android.instamart" />
+        <package android:name="in.amazon.mShop.android.shopping" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"

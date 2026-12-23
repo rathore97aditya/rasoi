@@ -1140,8 +1140,11 @@ public class CoreTest {
         check(Shops.ALL[1].url("paneer").equals("https://blinkit.com/s/?q=paneer"), "blinkit link");
         check(Shops.ALL[2].url("a&b").equals("https://www.swiggy.com/instamart/search?custom_back=true&query=a%26b"),
                 "instamart link");
-        check(Shops.ALL[3].url(" green chilli ").equals("https://www.amazon.in/s?k=green%20chilli&i=nowstore"),
-                "amazon link");
+        check(Shops.ALL[2].appUrl("milk").equals("swiggy://stores/instamart/search?custom_back=true&query=milk"),
+                "instamart app link");
+        check(Shops.ALL[3].url(" green chilli ").equals(
+                "https://www.amazon.in/tez/browse/search?qcbrand=qqfsWw9RkO&searchKeyword=green%20chilli"), "now link");
+        check(Shops.ALL[0].appUrl("milk").equals(Shops.ALL[0].url("milk")), "zepto app link");
         check(Shops.picked("").size() == 4 && Shops.picked("nothing").size() == 4, "all until picked");
         List<Shops.Shop> two = Shops.picked("amazon,zepto");
         check(two.size() == 2 && two.get(0).id.equals("zepto") && two.get(1).id.equals("amazon"), "picked in order");

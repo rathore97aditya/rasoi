@@ -66,14 +66,13 @@ final class ShopSearch {
                 .setNegativeButton("Cancel", null).show();
     }
 
-    /** The shop's app if it takes the link, else the browser. */
+    /** The shop's app on the search, else the app as it opens, else the browser. */
     private static void go(MainActivity app, Shops.Shop shop, String item) {
         // A shop's app may open on its front page; the name is then ready to paste.
         ClipboardManager clipboard = (ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
         clipboard.setPrimaryClip(ClipData.newPlainText("item", item));
         app.toast("Copied \"" + item + "\", paste it if the search is empty");
-        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(shop.url(item)))
-                .addCategory(Intent.CATEGORY_BROWSABLE);
+        Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(shop.appUrl(item)));
         for (String own : shop.apps) {
             try {
                 app.startActivity(new Intent(view).setPackage(own));
@@ -82,8 +81,16 @@ final class ShopSearch {
                 // Not installed, or it does not take this link.
             }
         }
+        for (String own : shop.apps) {
+            Intent launch = app.getPackageManager().getLaunchIntentForPackage(own);
+            if (launch != null) {
+                app.startActivity(launch);
+                return;
+            }
+        }
         try {
-            app.startActivity(view);
+            app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(shop.url(item)))
+                    .addCategory(Intent.CATEGORY_BROWSABLE));
         } catch (ActivityNotFoundException e) {
             app.toast("No app can open " + shop.name);
         }
