@@ -1,0 +1,31 @@
+name: Photos
+
+# Fetches the built-in dishes' pictures as an artifact. Publishes nothing and needs no secrets.
+on:
+  push:
+    branches: ['claude/photos-**']
+
+permissions:
+  contents: read
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch
+        run: |
+          curl -sSfL -o json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir -p out classes
+          javac -d classes -cp json.jar app/src/main/java/app/rasoi/core/*.java tools/FetchPhotos.java
+          java -cp classes:json.jar FetchPhotos out
+          ls out | wc -l; du -sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photos
+          path: out
