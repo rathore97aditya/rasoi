@@ -38,7 +38,11 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, base), text = await body(req);
   if (url.pathname === '/.well-known/oauth-protected-resource/mcp') return json(res, 200, { authorization_servers: [base], scopes_supported: ['tools:read'] });
   if (url.pathname === '/.well-known/oauth-authorization-server') return json(res, 200, { authorization_endpoint: base + '/authorize', token_endpoint: base + '/token', registration_endpoint: base + '/register' });
-  if (url.pathname === '/register') return json(res, 201, { client_id: 'client-1' });
+  if (url.pathname === '/register') {
+    // As reported of the real shop: a request holding the loopback number is turned away by a firewall.
+    if (text.includes('127.0.0.1')) { res.writeHead(403, { 'Content-Type': 'text/html' }); return res.end('<h1>403 Forbidden</h1>'); }
+    return json(res, 201, { client_id: 'client-1' });
+  }
   if (url.pathname === '/authorize') {
     const q = url.searchParams, code = crypto.randomUUID();
     codes[code] = q.get('code_challenge');

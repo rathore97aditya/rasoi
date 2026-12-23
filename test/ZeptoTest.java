@@ -19,7 +19,14 @@ public class ZeptoTest {
         ShopAuth auth = new ShopAuth(SERVER);
         JSONObject meta = auth.discover();
         check("tools:read".equals(meta.getString("rasoi_scope")), "scope from the server");
-        String redirect = "http://127.0.0.1:5555/callback", verifier = ShopAuth.random(), state = ShopAuth.random();
+        String redirect = ShopAuth.redirect(5555), verifier = ShopAuth.random(), state = ShopAuth.random();
+        String told = "";
+        try {
+            auth.register(meta, "http://127.0.0.1:5555/callback");
+        } catch (Mcp.Refused e) {
+            told = e.getMessage();
+        }
+        check(told.contains("would not register Rasoi (403)"), "names the refused step: " + told);
         String client = auth.register(meta, redirect);
         HttpURLConnection c = (HttpURLConnection) new URL(auth.signInPage(meta, client, redirect, state, verifier))
                 .openConnection();

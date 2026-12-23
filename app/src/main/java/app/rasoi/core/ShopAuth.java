@@ -59,6 +59,14 @@ public final class ShopAuth {
         return meta.put("rasoi_scope", scope.toString());
     }
 
+    /**
+     * Where the browser comes back to on this phone. "localhost" rather than 127.0.0.1: the shop lists
+     * both as allowed, but its server has been reported to answer 403 to a request holding the number.
+     */
+    public static String redirect(int port) {
+        return "http://localhost:" + port + "/callback";
+    }
+
     /** Introduces the app to the shop and returns the id the shop gives it. */
     public String register(JSONObject meta, String redirect) throws IOException, JSONException {
         JSONObject body = new JSONObject().put("client_name", "Rasoi")
@@ -68,8 +76,13 @@ public final class ShopAuth {
                 .put("response_types", new JSONArray().put("code"))
                 .put("application_type", "native");
         if (!meta.optString("rasoi_scope").isEmpty()) body.put("scope", meta.getString("rasoi_scope"));
-        return send(meta.getString("registration_endpoint"), "application/json", body.toString())
-                .getString("client_id");
+        try {
+            return send(meta.getString("registration_endpoint"), "application/json", body.toString())
+                    .getString("client_id");
+        } catch (Mcp.Refused e) {
+            throw new Mcp.Refused(e.code, "The shop would not register Rasoi (" + e.code + "). This is "
+                    + "before its sign-in page.");
+        }
     }
 
     public String signInPage(JSONObject meta, String client, String redirect, String state, String verifier)
@@ -87,10 +100,15 @@ public final class ShopAuth {
     public JSONObject exchange(String tokenEndpoint, String client, String redirect, String code,
             String verifier) throws IOException, JSONException {
         trust(tokenEndpoint);
-        return send(tokenEndpoint, "application/x-www-form-urlencoded",
+        try {
+            return send(tokenEndpoint, "application/x-www-form-urlencoded",
                 "grant_type=authorization_code&code=" + enc(code) + "&client_id=" + enc(client)
                 + "&redirect_uri=" + enc(redirect) + "&code_verifier=" + enc(verifier)
                 + "&resource=" + enc(server));
+        } catch (Mcp.Refused e) {
+            throw new Mcp.Refused(e.code, "You signed in, but the shop would not give Rasoi access ("
+                    + e.code + ").");
+        }
     }
 
     public JSONObject refresh(String tokenEndpoint, String client, String refreshToken)

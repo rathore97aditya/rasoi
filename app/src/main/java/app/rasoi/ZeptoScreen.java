@@ -98,7 +98,7 @@ final class ZeptoScreen {
                     JSONObject meta = auth.discover();
                     mine = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
                     synchronized (ZeptoScreen.class) { waiting = mine; }
-                    String redirect = "http://127.0.0.1:" + mine.getLocalPort() + "/callback";
+                    String redirect = ShopAuth.redirect(mine.getLocalPort());
                     String client = auth.register(meta, redirect);
                     String state = ShopAuth.random(), verifier = ShopAuth.random();
                     final Uri page = Uri.parse(auth.signInPage(meta, client, redirect, state, verifier));
