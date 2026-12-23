@@ -1,0 +1,56 @@
+name: Photos
+
+# Keeps the built-in dishes' pictures on the "dish-photos" branch, apart from the app, and writes the
+# list the app ships with. Uses only this repository's own token.
+on:
+  push:
+    branches: ['claude/photos-**']
+
+permissions:
+  contents: write
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch what is missing
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/json.jar" https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $RUNNER_TEMP/json.jar" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/classes" "$RUNNER_TEMP/pack"
+          javac -d "$RUNNER_TEMP/classes" -cp "$RUNNER_TEMP/json.jar" app/src/main/java/app/rasoi/core/*.java tools/FetchPhotos.java
+          java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" FetchPhotos app/src/main/assets/photos.tsv "$RUNNER_TEMP/pack" app/src/main/assets/photos
+          ls "$RUNNER_TEMP/pack" | wc -l; du -sh "$RUNNER_TEMP/pack"; du -cb "$RUNNER_TEMP"/pack/*.jpg | tail -1
+      - name: Add new pictures to the photos branch
+        run: |
+          if ! ls "$RUNNER_TEMP"/pack/*.jpg >/dev/null 2>&1; then echo "Nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q origin refs/heads/dish-photos; then
+            git worktree add -q "$RUNNER_TEMP/photos" FETCH_HEAD
+          else
+            git worktree add -q --detach "$RUNNER_TEMP/photos"
+            git -C "$RUNNER_TEMP/photos" checkout -q --orphan dish-photos
+            git -C "$RUNNER_TEMP/photos" rm -rqf .
+          fi
+          cp "$RUNNER_TEMP"/pack/*.jpg "$RUNNER_TEMP/photos/"
+          (echo "Pictures of built-in dishes, from Wikimedia Commons, resized. Each under its author's licence."
+           echo
+           awk -F'\t' '{print "- " $2 " (" $3 "): " $4 " " $5}' app/src/main/assets/photos.tsv) > "$RUNNER_TEMP/photos/CREDITS.md"
+          git -C "$RUNNER_TEMP/photos" add -A
+          git -C "$RUNNER_TEMP/photos" commit -qm "Pictures of built-in dishes"
+          git -C "$RUNNER_TEMP/photos" push -q origin HEAD:refs/heads/dish-photos
+      - name: Keep the list on this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf app/src/main/assets/photos
+          git add -A app/src/main/assets
+          git diff --cached --quiet || git commit -m "Pictures only: the list of dish photos"
+          git push origin HEAD:${{ github.ref_name }}

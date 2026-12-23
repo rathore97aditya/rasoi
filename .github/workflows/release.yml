@@ -44,10 +44,10 @@ jobs:
       - name: Test the logic and the two-phone sync
         run: |
           # Maven Central sometimes answers 429 (too many requests) to shared build machines,
-          # so wait and retry, then try its second address. The hash pins the exact file.
+          # so wait and retry, then try its other addresses. The hash pins the exact file.
           path=org/json/json/20240303/json-20240303.jar
-          for host in repo1.maven.org repo.maven.apache.org; do
-            curl -sSfL --retry 5 --retry-delay 15 -o /tmp/json.jar "https://$host/maven2/$path" && break
+          for host in repo1.maven.org repo.maven.apache.org maven-central.storage-download.googleapis.com; do
+            curl -sSfL --retry 3 --retry-delay 10 -o /tmp/json.jar "https://$host/maven2/$path" && break
           done
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  /tmp/json.jar" | sha256sum -c -
           mkdir -p /tmp/t

@@ -37,6 +37,9 @@ android {
         }
     }
 
+    // Every update is a whole download, so the text reader's library is packed compressed.
+    packaging { jniLibs { useLegacyPackaging true } }
+
     lint { checkReleaseBuilds false }
 
     compileOptions {

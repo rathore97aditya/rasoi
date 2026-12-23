@@ -16,7 +16,7 @@ cp -r app/src/main/res "$OUT/res" && rm -rf "$OUT"/res/values*-v31 "$OUT"/res/xm
 aapt2 compile --dir "$OUT/res" -o "$OUT/res.zip"
 aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 \
     --version-code 5 --version-name 0.5 --debug-mode --custom-package app.rasoi --java "$OUT/gen" \
-    -o "$OUT/unaligned.apk" "$OUT/res.zip"
+    -A app/src/main/assets -o "$OUT/unaligned.apk" "$OUT/res.zip"
 # The two libraries are only downloaded by the Gradle build, so a hand build uses stand-ins.
 mkdir -p "$OUT/stub" && cp tools/PhoneReader.java.stub "$OUT/stub/PhoneReader.java"
 cp tools/PdfText.java.stub "$OUT/stub/PdfText.java"

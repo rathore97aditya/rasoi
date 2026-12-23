@@ -1,6 +1,7 @@
 package app.rasoi;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -9,6 +10,7 @@ import android.graphics.Outline;
 import android.graphics.Rect;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
@@ -32,13 +34,14 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -69,9 +72,9 @@ final class Images {
     private int downloading;
     /** When the server says "too many requests", everything waits until this. */
     private volatile long slowUntil;
-    /** The pictures that came with the app: their file names, and who took each. */
-    private final Set<String> bundled = new HashSet<String>();
-    private final Map<String, String[]> bundledCredits = new HashMap<String, String[]>();
+    /** The built-in dishes' pictures, kept on our own dish-photos branch: file, name, credit and page by key. */
+    private final Map<String, String[]> pack = new HashMap<String, String[]>();
+    private final String packUrl;
     private final LruCache<String, Bitmap> memory = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap b) {
@@ -87,29 +90,77 @@ final class Images {
         folder = new File(this.context.getFilesDir(), "photos");
         folder.mkdirs();
         prefs = this.context.getSharedPreferences("photos", Context.MODE_PRIVATE);
-        readBundle();
+        packUrl = packAddress();
+        readPack();
     }
 
-    private void readBundle() {
-        try {
-            String[] files = context.getAssets().list("photos");
-            if (files != null) Collections.addAll(bundled, files);
-            if (!bundled.contains("credits.tsv")) return;
-            try (BufferedReader in = new BufferedReader(new InputStreamReader(
-                    context.getAssets().open("photos/credits.tsv"), "UTF-8"))) {
-                for (String line; (line = in.readLine()) != null; ) {
-                    String[] part = line.split("\t");
-                    if (part.length == 4) bundledCredits.put(part[0], part);
-                }
+    /** The list ships in the app; each picture is downloaded once, when first needed, and kept. */
+    private void readPack() {
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                context.getAssets().open("photos.tsv"), "UTF-8"))) {
+            for (String line; (line = in.readLine()) != null; ) {
+                String[] part = line.split("\t");
+                if (part.length == 5) pack.put(part[0], part);
             }
         } catch (IOException e) {
-            Log.w("Rasoi", "The pictures that came with the app could not be read: " + e);
+            Log.w("Rasoi", "The list of pictures could not be read: " + e);
         }
     }
 
-    /** Only pictures that can be credited count. */
-    private boolean inApp(String webKey) {
-        return bundled.contains(webKey + ".jpg") && bundledCredits.containsKey(webKey);
+    private String packAddress() {
+        try {
+            Bundle meta = context.getPackageManager()
+                    .getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA).metaData;
+            String repo = meta == null ? null : meta.getString("updateRepo");
+            if (repo != null && !repo.isEmpty()) return "https://raw.githubusercontent.com/" + repo + "/dish-photos/";
+        } catch (PackageManager.NameNotFoundException e) {
+            // Our own package is always there.
+        }
+        return null;
+    }
+
+    /** True if the picture came from our pack; false to ask Wikimedia instead. */
+    private boolean fromPack(String name, String key) {
+        String[] entry = pack.get(key);
+        if (entry == null || packUrl == null) return false;
+        File part = new File(folder, "web-" + key + ".part");
+        try {
+            byte[] data = fetch(packUrl + entry[1]);
+            if (!named(data, entry[1])) throw new IOException("not the picture the list names");
+            try (OutputStream out = new FileOutputStream(part)) {
+                out.write(data);
+            }
+            prefs.edit().putString("credit:" + key, entry[3]).putString("name:" + key, name)
+                    .putString("page:" + key, entry[4]).apply();
+            if (part.renameTo(web(key))) {
+                forgetOld(name, key);
+                return true;
+            }
+        } catch (IOException e) {
+            Log.w("Rasoi", "Not in the pack yet, asking Wikimedia for " + name + ": " + e);
+        }
+        part.delete();
+        return false;
+    }
+
+    /** Each file is named after its content, so a cut or changed download is noticed. */
+    private static boolean named(byte[] data, String file) {
+        try {
+            byte[] sum = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder name = new StringBuilder();
+            for (int i = 0; i < 8; i++) name.append(String.format(Locale.US, "%02x", sum[i] & 0xff));
+            return file.equals(name + ".jpg");
+        } catch (NoSuchAlgorithmException e) {
+            return false;
+        }
+    }
+
+    /** The picture a phone had before this pick is not needed any more. */
+    private void forgetOld(String name, String key) {
+        String old = Photos.key(name);
+        if (old.equals(key)) return;
+        web(old).delete();
+        prefs.edit().remove("credit:" + old).remove("name:" + old).remove("page:" + old).apply();
     }
 
     boolean fromWeb() {
@@ -168,14 +219,13 @@ final class Images {
     }
 
     /**
-     * What shows for a name: your own photo, else the downloaded copy, else the one that came with
-     * the app, else the copy this phone had before the pick changed. Null if there is none.
+     * What shows for a name: your own photo, else the downloaded copy, else the copy this phone had
+     * before the pick changed. Null if there is none.
      */
     private String source(String name) {
         String key = Photos.key(name), web = webKey(name);
         if (own(key).exists()) return own(key).getPath();
         if (web(web).exists()) return web(web).getPath();
-        if (inApp(web)) return "asset:" + web;
         return web(key).exists() ? web(key).getPath() : null;
     }
 
@@ -188,7 +238,6 @@ final class Images {
         String key = Photos.key(name), web = webKey(name);
         if (own(key).exists()) return "";
         if (web(web).exists()) return prefs.getString("credit:" + web, "");
-        if (inApp(web)) return bundledCredits.get(web)[2];
         return web(key).exists() ? prefs.getString("credit:" + key, "") : "";
     }
 
@@ -198,12 +247,11 @@ final class Images {
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             if (!e.getKey().startsWith("credit:")) continue;
             String key = e.getKey().substring(7);
-            if (web(key).exists() && !inApp(key)) {
+            if (web(key).exists()) {
                 out.add(prefs.getString("name:" + key, key) + ": " + e.getValue() + "\n"
                         + prefs.getString("page:" + key, ""));
             }
         }
-        for (String[] b : bundledCredits.values()) out.add(b[1] + ": " + b[2] + "\n" + b[3]);
         Collections.sort(out);
         return out;
     }
@@ -221,7 +269,7 @@ final class Images {
     /** Whether the web has something to add: a picture this phone lacks or an older pick. */
     private boolean wanted(String name) {
         String key = Photos.key(name), web = webKey(name);
-        return !offline && fromWeb() && !own(key).exists() && !web(web).exists() && !inApp(web)
+        return !offline && fromWeb() && !own(key).exists() && !web(web).exists()
                 && System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
     }
 
@@ -257,11 +305,6 @@ final class Images {
     private Bitmap picture(String from) {
         try {
             if (from == null) return null;
-            if (from.startsWith("asset:")) {
-                try (InputStream in = context.getAssets().open("photos/" + from.substring(6) + ".jpg")) {
-                    return BitmapFactory.decodeStream(in);
-                }
-            }
             return decode(new File(from), 500);
         } catch (Exception e) {
             // A file we could not read; the emoji stays.
@@ -324,7 +367,7 @@ final class Images {
                 try {
                     long wait = slowUntil - System.currentTimeMillis();
                     if (wait > 0) SystemClock.sleep(wait);
-                    if (!web(web).exists()) download(job.name, web);
+                    if (!web(web).exists() && !fromPack(job.name, web)) download(job.name, web);
                 } catch (Busy busy) {
                     slowUntil = System.currentTimeMillis() + busy.seconds * 1000L;
                     again = ++job.tries < 30;
@@ -385,12 +428,7 @@ final class Images {
             part.delete();
             return;
         }
-        // The picture a phone had before this pick is not needed any more.
-        String old = Photos.key(name);
-        if (!old.equals(key)) {
-            web(old).delete();
-            prefs.edit().remove("credit:" + old).remove("name:" + old).remove("page:" + old).apply();
-        }
+        forgetOld(name, key);
     }
 
     private static String text(String url) throws IOException {
