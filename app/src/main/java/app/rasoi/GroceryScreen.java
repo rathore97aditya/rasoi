@@ -55,9 +55,10 @@ final class GroceryScreen {
         under.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { show(Dates.weekStart(Dates.today())); }
         });
-        View share = ui.more(new String[] {"Share list"}, new Ui.Picked() {
+        View share = ui.more(new String[] {"Share list", "Shops to search"}, new Ui.Picked() {
             public void pick(int index) {
-                app.share("Grocery list", GroceryPlanner.shareText(app.store, app.week));
+                if (index == 1) ShopSearch.choose(app);
+                else app.share("Grocery list", GroceryPlanner.shareText(app.store, app.week));
             }
         });
         share.setTag("t-more");
@@ -123,6 +124,10 @@ final class GroceryScreen {
             }), p);
             return;
         }
+
+        TextView hint = ui.text("Tap an item to search for it in a shop.", 12, Ui.MUTED);
+        hint.setPadding(ui.dp(4), 0, 0, ui.dp(8));
+        page.addView(hint);
 
         LinearLayout first = ui.column();
         LinearLayout second = ui.column();
@@ -204,8 +209,23 @@ final class GroceryScreen {
         row.addView(app.images.tile(name, 10), new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
         LinearLayout words = ui.column();
         words.setPadding(ui.dp(12), ui.dp(4), ui.dp(8), ui.dp(4));
-        words.addView(ui.text(name, 15, Ui.TEXT));
+        TextView title = ui.text(name, 15, Ui.TEXT);
+        android.graphics.drawable.Drawable look = app.getDrawable(R.drawable.ic_search).mutate();
+        look.setTint(Ui.MUTED);
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, look, null);
+        title.setCompoundDrawablePadding(ui.dp(5));
+        // Only as wide as the name, so the magnifier sits beside it.
+        words.addView(title, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         if (!note.isEmpty()) words.addView(ui.text(note, 11, Ui.MUTED));
+        words.setBackground(ui.pressable(ui.fill(Ui.CARD, 12), 12));
+        words.setContentDescription("search shops for " + name);
+        words.setFocusable(true);
+        View.OnClickListener search = new View.OnClickListener() {
+            public void onClick(View v) { ShopSearch.open(app, name); }
+        };
+        words.setOnClickListener(search);
+        row.getChildAt(0).setOnClickListener(search);
         row.addView(words, Ui.weight());
         if (stepper != null) {
             row.addView(stepper, new LinearLayout.LayoutParams(ui.dp(108), LinearLayout.LayoutParams.WRAP_CONTENT));
