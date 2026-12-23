@@ -215,7 +215,7 @@ public final class Suggester {
         for (int stars : Tags.ratings(store, r.id).values()) if (stars <= 2) out -= 2;
         int health = Tags.health(r);
         if (health > 0) out += 0.25 * (health - 3);
-        out += 0.2 * (Tags.ease(r).score - 3);
+        out += 0.2 * (Tags.ease(store, r).score - 3);
         tags.put(r.id, out);
         return out;
     }

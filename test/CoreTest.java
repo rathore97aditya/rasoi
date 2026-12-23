@@ -713,6 +713,22 @@ public class CoreTest {
         check(Tags.taste(a, dal) == 4.2 && Tags.stars(a, dal).equals("\u2605 4.2"), "public score");
         check(Tags.words(a, poha).contains("easy") && Tags.words(a, poha).contains("quick"), "search words");
 
+        Tags.Ease guess = Tags.ease(a, poha);
+        check(!guess.own && guess.minutes == Tags.ease(poha).minutes, "estimate until a time is set");
+        Tags.setTime(a, poha.id, 120);
+        Tags.Ease slow = Tags.ease(a, poha);
+        check(slow.own && slow.minutes == 120 && slow.score < guess.score, "a long time makes it less easy");
+        check(!Tags.words(a, poha).contains("quick") && !Tags.words(a, poha).contains("easy"), "search follows the time");
+        Store other = new Store();
+        other.merge(a.toArray());
+        check(Tags.time(other, poha.id) == 120, "the time syncs");
+        Tags.setTime(a, poha.id, 9999);
+        check(Tags.time(a, poha.id) == Tags.LONGEST, "time is capped");
+        Tags.setTime(a, poha.id, 0);
+        check(!Tags.ease(a, poha).own && Tags.ease(a, poha).score == guess.score, "back to the estimate");
+        other.merge(a.toArray());
+        check(Tags.time(other, poha.id) == 0, "going back to the estimate syncs too");
+
         Tags.rate(a, "person:1", dal.id, 2);
         check(Tags.taste(a, dal) == 2 && Tags.stars(a, dal).equals("\u2605 2"), "your own stars replace the public score");
         Tags.rate(a, "person:2", dal.id, 5);
