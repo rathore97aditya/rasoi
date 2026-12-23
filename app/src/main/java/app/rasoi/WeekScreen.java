@@ -496,6 +496,24 @@ final class WeekScreen {
         return first;
     }
 
+    /** Protein and calories of this phone's own plate, or of one serving where it has none. */
+    private void facts(LinearLayout words, final PlanEntry entry, final Recipe recipe,
+                       List<Household.Person> people, String eaters) {
+        Nutrition.Result result = Nutrition.serving(recipe);
+        for (Household.Person p : people) {
+            if (p.id.equals(app.me()) && (eaters.isEmpty() || eaters.equals(p.id))) {
+                result = Nutrition.portion(app.store, entry, p.id, recipe);
+            }
+        }
+        if (!result.known()) return;
+        // What the row has left beside the picture, the bin and the tick.
+        int across = app.getResources().getConfiguration().screenWidthDp - (app.rail() ? 88 : 0);
+        int card = app.wide() ? (Math.min(across, 1200) - 48) / 2 - 10 : across - 24;
+        words.addView(NutritionViews.strip(app, result, card - 24 - 60 - 20 - 36 - 44, new View.OnClickListener() {
+            public void onClick(View v) { nutrition(entry, recipe); }
+        }));
+    }
+
     /** Picture, name, and a circle to tick once it is cooked. Tap the row for everything else. */
     private View dishRow(String date, final PlanEntry entry, boolean small) {
         final Recipe recipe = recipe(entry);
@@ -518,6 +536,7 @@ final class WeekScreen {
             String each = portions(entry, recipe, people, eaters);
             if (!each.isEmpty()) words.addView(ui.text(each, 12, Ui.MUTED));
         }
+        if (recipe != null && !small) facts(words, entry, recipe, people, eaters);
         row.addView(words, Ui.weight());
         row.addView(bin(name, Collections.singletonList(entry), name + " removed"), size(36));
         // One tap for today and earlier; future meals can be marked from the dish menu.

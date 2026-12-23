@@ -1,6 +1,5 @@
 package app.rasoi;
 
-import android.util.TypedValue;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
@@ -125,52 +124,8 @@ final class RecipeScreen {
         return (across - 2 * side) / app.columns(170) - 8 - 12;
     }
 
-    /**
-     * Small boxes at the bottom left of a dish's picture: calories, protein and fat of your usual
-     * portion, as estimates. Fat is left out where there is no room for three.
-     */
-    private void addFacts(FrameLayout photo, final Recipe r, int roomDp, int marginDp) {
-        Nutrition.Result result = Nutrition.usual(app.store, r, app.me());
-        if (!result.known()) return;
-        int cells = roomDp >= 3 * 34 + 4 ? 3 : 2;
-        int wide = Math.min(40, (roomDp - 2 * (cells - 1)) / cells);
-        String[] values = Nutrition.brief(result);
-        String[] labels = {"kcal", "protein", "fat"};
-        LinearLayout boxes = ui.row();
-        StringBuilder spoken = new StringBuilder("nutrition of " + r.name + ", about");
-        for (int i = 0; i < cells; i++) {
-            LinearLayout box = ui.column();
-            box.setGravity(Gravity.CENTER_HORIZONTAL);
-            box.setBackground(ui.fill(0xB3000000, 8));
-            box.setPadding(0, ui.dp(3), 0, ui.dp(3));
-            // Sized in dp: a larger system font must not push the boxes into the "+".
-            TextView value = ui.medium(values[i], 12, Ui.ON_PHOTO);
-            value.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
-            TextView label = ui.text(labels[i], 9, Ui.ON_PHOTO);
-            label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 9);
-            for (TextView t : new TextView[] {value, label}) {
-                t.setGravity(Gravity.CENTER);
-                t.setSingleLine();
-                box.addView(t, Ui.match());
-            }
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ui.dp(wide),
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            p.setMargins(i == 0 ? 0 : ui.dp(2), 0, 0, 0);
-            boxes.addView(box, p);
-            spoken.append(' ').append(values[i].substring(1)).append(' ').append(labels[i]).append(',');
-        }
-        boxes.setContentDescription(spoken.toString());
-        boxes.setFocusable(true);
-        boxes.setTag("t-facts");
-        boxes.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                app.message(r.name + ", estimate", Nutrition.about(app.store, r, app.me()));
-            }
-        });
-        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-        at.setMargins(ui.dp(marginDp), 0, 0, ui.dp(marginDp));
-        photo.addView(boxes, at);
+    private void nutrition(Recipe r) {
+        app.message(r.name + ", estimate", Nutrition.about(app.store, r, app.me()));
     }
 
     /** A photo card: the "+" on the picture puts the dish on the week, a tap elsewhere opens it. */
@@ -195,8 +150,11 @@ final class RecipeScreen {
         pp.setMargins(0, 0, ui.dp(6), ui.dp(6));
         plus.setTag("t-card-plus");
         photo.addView(plus, pp);
-        addFacts(photo, r, cardPhotoDp() - 6 - 46 - 4, 6);
         card.addView(photo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(124)));
+        Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
+        card.addView(NutritionViews.strip(app, facts, cardPhotoDp() - 8, new View.OnClickListener() {
+            public void onClick(View v) { nutrition(r); }
+        }));
         TextView name = ui.medium(r.name, 15, Ui.TEXT);
         name.setLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -221,11 +179,8 @@ final class RecipeScreen {
         final Recipe r = app.store.recipe(id);
         if (r == null) return;
         final Sheet sheet = new Sheet(app, r.name);
-        FrameLayout cover = new FrameLayout(app);
-        cover.addView(app.images.tile(r.name, 18), new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        addFacts(cover, r, 200, 10);
-        sheet.body.addView(cover, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(210)));
+        sheet.body.addView(app.images.tile(r.name, 18),
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(210)));
         String credit = app.images.credit(r.name);
         if (!credit.isEmpty()) {
             TextView by = ui.text("Photo: " + credit + " (Wikimedia Commons)", 11, Ui.MUTED);
@@ -249,6 +204,14 @@ final class RecipeScreen {
         }
         video.setTag("t-video");
         sheet.body.addView(video, Ui.match());
+        Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
+        if (facts.known()) {
+            sheet.body.addView(ui.heading("Nutrition (estimate)"));
+            sheet.body.addView(NutritionViews.grid(app, facts, Nutrition.portionName(app.store, r, app.me()),
+                    new View.OnClickListener() {
+                        public void onClick(View v) { nutrition(r); }
+                    }), Ui.match());
+        }
         sheet.body.addView(ui.heading("Ingredients"));
         for (Ingredient i : r.ingredients) {
             LinearLayout line = ui.row();
@@ -257,23 +220,6 @@ final class RecipeScreen {
             line.addView(app.images.tile(i.name, 10), tile);
             line.addView(ui.text(IngredientParser.format(i), 15, Ui.TEXT), Ui.weight());
             sheet.body.addView(line);
-        }
-        Nutrition.Result nutrition = Nutrition.serving(r);
-        if (nutrition.known()) {
-            sheet.body.addView(ui.heading("Nutrition per serving (estimate)"));
-            LinearLayout box = ui.column();
-            box.setBackground(ui.fill(Ui.CARD, 14));
-            box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
-            box.addView(ui.medium(nutrition.say(), 14, Ui.TEXT));
-            String left = Nutrition.leftOut(nutrition);
-            TextView note = ui.text((left.isEmpty() ? "" : left + " ") + Nutrition.NOTE, 12, Ui.MUTED);
-            note.setPadding(0, ui.dp(4), 0, 0);
-            box.addView(note);
-            Nutrition.Result mine = Nutrition.usual(app.store, r, app.me());
-            if (mine.energy() != nutrition.energy()) {
-                box.addView(ui.text("The picture shows your own usual portion.", 12, Ui.MUTED));
-            }
-            sheet.body.addView(box, Ui.match());
         }
         if (!r.method.isEmpty()) {
             sheet.body.addView(ui.heading("Method"));

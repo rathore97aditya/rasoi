@@ -1120,8 +1120,10 @@ public class CoreTest {
         String report = Nutrition.report(s, dish, d, "lunch", "person:1");
         check(report.startsWith("You, 2 katoris\n") && report.contains("\n\nB, 2 katoris\n")
                 && report.contains("All of lunch\nYou: ") && report.endsWith(Nutrition.NOTE), report);
-        String[] brief = Nutrition.brief(Nutrition.usual(s, d, "person:1"));
-        check(brief[0].equals("~450") && brief[1].equals("~24 g") && brief[2].equals("~9 g"), "brief " + brief[0] + brief[1] + brief[2]);
+        Nutrition.Result mine = Nutrition.usual(s, d, "person:1");
+        check(mine.energy() == 450 && Math.round(mine.protein) == 24, "usual " + mine.say());
+        check(Nutrition.portionName(s, d, "person:1").equals("Your usual portion, 2 katoris")
+                && Nutrition.portionName(s, d, "shared").equals("One serving"), "portion name");
         Recipe roti = s.recipe("seed-roti");
         Household.setAmount(s, "person:2", roti, 2);
         check(Nutrition.usual(s, roti, "person:2").kcal < Nutrition.usual(s, roti, "person:1").kcal, "own portion");
