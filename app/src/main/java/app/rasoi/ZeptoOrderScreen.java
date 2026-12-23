@@ -161,6 +161,17 @@ final class ZeptoOrderScreen {
     private void fillReview(final LinearLayout body, final List<ZeptoOrder.Match> matches) {
         body.removeAllViews();
         body.addView(ui.text("One pack each to start. Tap a product to change it.", 13, Ui.MUTED));
+        // For a small order: clear the lot, then tap the few to keep.
+        boolean some = false;
+        for (ZeptoOrder.Match m : matches) some |= m.wanted();
+        final boolean any = some;
+        body.addView(ui.button(any ? "Leave all out" : "Put all back", false, new View.OnClickListener() {
+            public void onClick(View v) {
+                for (ZeptoOrder.Match m : matches) m.packs = any ? 0 : 1;
+                fillReview(body, matches);
+            }
+        }), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         List<String> missing = new ArrayList<String>();
         for (final ZeptoOrder.Match m : matches) {
             if (m.products.isEmpty()) {
