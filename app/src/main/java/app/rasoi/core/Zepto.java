@@ -61,16 +61,31 @@ public final class Zepto {
         return orders(body(result));
     }
 
-    /** What was in one order: from the order itself when it says, else from its detail. */
+    /**
+     * What was in one order. The order's detail is asked first, as only it gives pack sizes; the
+     * list of past orders has just names and counts, which will do if the detail cannot be had.
+     */
     public static List<Invoice.Line> items(Mcp mcp, JSONArray tools, Order order, Collection<String> known)
             throws IOException, JSONException {
-        List<Invoice.Line> found = lines(order.raw, known);
-        if (!found.isEmpty()) return found;
+        List<Invoice.Line> brief = lines(order.raw, known);
         JSONObject detail = tool(tools, "get_order_detail");
-        if (detail == null) throw new IOException("Zepto no longer shows what an order held");
-        JSONObject result = read(mcp, "get_order_detail", args(detail, order.raw, ""));
-        if (result.optBoolean("isError")) throw new IOException(shortText(result));
-        return lines(body(result), known);
+        String why = "Zepto no longer shows what an order held";
+        if (detail != null) {
+            try {
+                JSONObject result = read(mcp, "get_order_detail", args(detail, order.raw, ""));
+                if (!result.optBoolean("isError")) {
+                    List<Invoice.Line> full = lines(body(result), known);
+                    if (!full.isEmpty() || brief.isEmpty()) return full;
+                }
+                why = shortText(result);
+            } catch (Mcp.Refused e) {
+                throw e;
+            } catch (IOException e) {
+                why = e.getMessage();
+            }
+        }
+        if (brief.isEmpty()) throw new IOException(why);
+        return brief;
     }
 
     // ---- making sense of an answer ----
@@ -115,7 +130,9 @@ public final class Zepto {
     private static final String[] TOTAL = {"grandTotalAmount", "totalAmount", "grandTotal", "total"};
     private static final String[] NAMES = {"productName", "product_name", "itemName", "item_name", "name",
             "title"};
-    private static final String[] COUNT = {"quantity", "qty", "orderedQuantity", "count"};
+    // What arrived comes before what was asked for, so that a missing item is not put At home.
+    private static final String[] COUNT = {"quantityFulfilled", "quantityOrdered", "quantity", "qty",
+            "orderedQuantity", "count"};
     private static final String[] PACK = {"formattedPacksize", "packSize", "packsize", "pack_size",
             "unitOfMeasure", "weight", "variant"};
 
@@ -175,6 +192,14 @@ public final class Zepto {
                 parts.add("₹" + Math.round(x.optDouble(key) / 100));
                 break;
             }
+        }
+        // The list of past orders carries no date, so what was in it tells them apart.
+        JSONArray held = x.optJSONArray("productsNamesAndCounts");
+        JSONObject top = held == null ? null : held.optJSONObject(0);
+        String name = top == null ? "" : first(top, NAMES).split("\\|")[0].trim();
+        if (!name.isEmpty()) {
+            if (name.length() > 28) name = name.substring(0, 27).trim() + "…";
+            parts.add(held.length() > 1 ? name + " +" + (held.length() - 1) : name);
         }
         if (parts.isEmpty()) parts.add("Order " + first(x, IDS));
         StringBuilder s = new StringBuilder();

@@ -12,21 +12,26 @@ const tools = [
   { name: 'view_cart', inputSchema: { type: 'object', properties: {} } },
   { name: 'create_order', inputSchema: { type: 'object', properties: { confirmOrder: { type: 'boolean' } } } },
 ];
-const orders = [
-  { orderId: 'o-1', code: 'AAA111', placedTime: '2026-12-20T08:00:00Z', formattedStatus: 'DELIVERED', grandTotalAmount: 41200, userAddressFormatted: 'Flat 9, Made Up Tower, Gurugram 122001' },
-  { orderId: 'o-2', code: 'BBB222', placedTime: '2026-12-12T18:30:00Z', formattedStatus: 'DELIVERED', grandTotalAmount: 9900 },
-];
+// Laid out as Zepto really answers; every name and number is made up.
 const items = [
-  { productName: 'Amul Taaza Toned Milk', formattedPacksize: '1 pack (500 ml)', quantity: 2 },
-  { productName: 'Fresh Onion', formattedPacksize: '1 kg', quantity: 1 },
-  { productName: 'Aashirvaad Atta', formattedPacksize: '5 kg', quantity: 1 },
-  { productName: 'Handling Fee', quantity: 1 },
+  { productName: 'Amul Taaza Toned Milk', packsize: '1 pack (500 ml)', quantityOrdered: 2, quantityFulfilled: 2, unitSellingPrice: 2900 },
+  { productName: 'Fresh Onion', packsize: '1 kg', quantityOrdered: 1, quantityFulfilled: 1 },
+  { productName: 'Aashirvaad Atta', packsize: '5 kg', quantityOrdered: 1, quantityFulfilled: 1 },
+  { productName: 'Handling Fee', quantityOrdered: 1, quantityFulfilled: 1 },
+  { productName: 'Green Peas', packsize: '500 g', quantityOrdered: 1, quantityFulfilled: 0 },
+];
+const orders = [
+  { id: 'o-1', code: 'AAA111', formattedStatus: 'DELIVERED', itemQuantityCount: 5, grandTotalAmount: 41200,
+    productsNamesAndCounts: [{ name: 'Amul Taaza Toned Milk | Pouch', count: 2 }, { name: 'Fresh Onion', count: 1 },
+      { name: 'Aashirvaad Atta', count: 1 }] },
+  { id: 'o-2', code: 'BBB222', formattedStatus: 'DELIVERED', itemQuantityCount: 2, grandTotalAmount: 9900,
+    productsNamesAndCounts: [{ name: 'Fresh Tomato', count: 2 }] },
 ];
 function answer(name, args) {
-  if (name === 'list_order_history') return { content: [{ type: 'text', text: JSON.stringify({ orders }) }] };
+  if (name === 'list_order_history') return { content: [{ type: 'text', text: JSON.stringify({ orders, count: 2 }) }], structuredContent: { orders, count: 2 } };
   if (name === 'get_order_detail') {
     if (args.orderId !== 'o-1') return { isError: true, content: [{ type: 'text', text: 'No such order' }] };
-    return { content: [{ type: 'text', text: 'Order detail' }], structuredContent: { order: { code: 'AAA111', userPhone: '9000000001', items } } };
+    return { content: [{ type: 'text', text: 'Order detail' }], structuredContent: { orderId: 'o-1', id: 'o-1', code: 'AAA111', placedTime: '2026-12-20T08:00:00Z', userPhone: '9000000001', userAddressFormatted: 'Flat 9, Made Up Tower, Gurugram 122001', shipments: [{ status: 'DELIVERED', products: items }], billSummary: { itemTotal: 30200 } } };
   }
   if (name === 'list_saved_addresses') return { content: [{ type: 'text', text: 'Home: Flat 9, Made Up Tower, Gurugram 122001\nAddressId: abc-123' }] };
   if (name === 'search_products') return { content: [{ type: 'text', text: '1. Amul Gold Milk 1 L - ₹72 (id: p-1)' }] };

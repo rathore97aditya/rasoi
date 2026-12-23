@@ -64,7 +64,7 @@ public class ZeptoTest {
         JSONArray tools = mcp.tools();
         List<Zepto.Order> orders = Zepto.orders(mcp, tools);
         check(orders.size() == 2, "two orders");
-        check(orders.get(0).label.equals("20 Dec · Delivered · ₹412"), orders.get(0).label);
+        check(orders.get(0).label.equals("Delivered · ₹412 · Amul Taaza Toned Milk +2"), orders.get(0).label);
 
         List<Invoice.Line> lines = Zepto.items(mcp, tools, orders.get(0), Shopping.known(new Store()));
         StringBuilder s = new StringBuilder();
@@ -76,6 +76,10 @@ public class ZeptoTest {
         check(s.toString().contains("milk 1.0l;"), "two half litres make one litre");
         check(s.toString().contains("onion 1.0kg;") && s.toString().contains("atta 5.0kg;"), "sizes");
         check(s.toString().contains("-handling fee"), "a fee starts unticked");
+        check(!s.toString().contains("peas"), "what did not arrive is left out");
+        // Where the detail cannot be had, the names and counts in the list still do.
+        List<Invoice.Line> brief = Zepto.items(mcp, tools, orders.get(1), Shopping.known(new Store()));
+        check(brief.size() == 1 && brief.get(0).item.name.equals("tomato") && brief.get(0).item.qty == 2, "from the list");
 
         Store store = new Store();
         check(!Zepto.imported(store, "o-1"), "not yet");
