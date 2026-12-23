@@ -69,9 +69,10 @@ final class ZeptoScreen {
                 .setMessage("Zepto's own page opens in your browser and asks for your number and OTP. "
                         + "Rasoi never sees them. When it says you are signed in, come back here. If the page "
                         + "keeps loading, switch back to Rasoi.\n\n"
-                        + "This version only reads past orders. It cannot fill a cart or place an order.\n\n"
+                        + "Rasoi can then read your past orders, and place an order as a trial: nothing is "
+                        + "ordered until you tap Place order, and Rasoi cannot cancel one.\n\n"
                         + "A note on what Zepto sends back, with a few of your past items, goes to your sync "
-                        + "sheet so ordering can be finished. Rasoi hides addresses and phone numbers first, as "
+                        + "sheet so problems can be fixed. Rasoi hides addresses and phone numbers first, as "
                         + "far as it can spot them.")
                 .setPositiveButton("Sign in", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { signIn(); }
