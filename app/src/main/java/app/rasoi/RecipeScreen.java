@@ -216,7 +216,7 @@ final class RecipeScreen {
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0);
         card.addView(name);
-        TextView about = ui.text((r.video.isEmpty() && r.reel.isEmpty() ? "" : "▶  ") + meals(r), 12, Ui.MUTED);
+        TextView about = ui.text((r.video.isEmpty() && r.reel.isEmpty() && r.pin.isEmpty() ? "" : "▶  ") + meals(r), 12, Ui.MUTED);
         about.setLines(1);
         about.setEllipsize(TextUtils.TruncateAt.END);
         about.setPadding(ui.dp(4), 0, ui.dp(4), 0);
@@ -260,6 +260,14 @@ final class RecipeScreen {
         }
         video.setTag("t-video");
         sheet.body.addView(video, Ui.match());
+        if (!r.pin.isEmpty()) {
+            // Three would be too narrow on a phone, so a third one gets its own line.
+            LinearLayout line = r.reel.isEmpty() ? video : ui.row();
+            action(line, "View pin", new View.OnClickListener() {
+                public void onClick(View v) { previewPin(r); }
+            });
+            if (line != video) sheet.body.addView(line, Ui.match());
+        }
         Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
         if (facts.known()) {
             sheet.body.addView(ui.heading("Nutrition (estimate)"));
@@ -288,7 +296,8 @@ final class RecipeScreen {
                 new WeekScreen(app).plan(r);
             }
         }), Ui.weight());
-        String links = r.video.isEmpty() && r.reel.isEmpty() ? "Add a video or reel link" : "Change links";
+        String links = r.video.isEmpty() && r.reel.isEmpty() && r.pin.isEmpty()
+                ? "Add a video or pin link" : "Change links";
         LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44));
         mp.setMargins(ui.dp(8), 0, 0, 0);
         actions.addView(ui.more(new String[] {"Edit recipe", "Change photo", links, "Delete"}, new Ui.Picked() {
@@ -389,7 +398,7 @@ final class RecipeScreen {
     }
 
     /** Both fields must be empty or a link of the right kind; marks the one that is not. */
-    private boolean linksFine(EditText video, EditText reel) {
+    private boolean linksFine(EditText video, EditText reel, EditText pin) {
         String typed = video.getText().toString().trim();
         if (!typed.isEmpty() && Videos.link(typed).isEmpty()) {
             video.setError("That is not a YouTube video link");
@@ -402,6 +411,12 @@ final class RecipeScreen {
             reel.requestFocus();
             return false;
         }
+        typed = pin.getText().toString().trim();
+        if (!typed.isEmpty() && Videos.pin(typed).isEmpty()) {
+            pin.setError("That is not a Pinterest pin link");
+            pin.requestFocus();
+            return false;
+        }
         return true;
     }
 
@@ -410,33 +425,37 @@ final class RecipeScreen {
         form.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), 0);
         final EditText video = linkInput("YouTube link", r.video);
         final EditText reel = linkInput("Instagram reel link", r.reel);
+        final EditText pin = linkInput("Pinterest pin link", r.pin);
         form.addView(video, Ui.match());
         form.addView(reel, Ui.match());
-        form.addView(ui.text("Empty a box to remove that link. You can also share a video from YouTube "
-                + "or Instagram straight to Rasoi.", 12, Ui.MUTED));
-        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Videos for " + r.name).setView(form)
+        form.addView(pin, Ui.match());
+        form.addView(ui.text("Empty a box to remove that link. You can also share from YouTube, "
+                + "Instagram or Pinterest straight to Rasoi.", 12, Ui.MUTED));
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Links for " + r.name).setView(form)
                 .setPositiveButton("Save", null)
                 .setNegativeButton("Cancel", null)
                 .create();
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (!linksFine(video, reel)) return;
+                if (!linksFine(video, reel, pin)) return;
                 dialog.dismiss();
                 sheet.dialog.dismiss();
                 saveLinks(r.id, Videos.link(video.getText().toString().trim()),
-                        Videos.reel(reel.getText().toString().trim()));
+                        Videos.reel(reel.getText().toString().trim()),
+                        Videos.pin(pin.getText().toString().trim()));
             }
         });
     }
 
     /** A null link is left as it is. */
-    private void saveLinks(String id, String video, String reel) {
+    private void saveLinks(String id, String video, String reel, String pin) {
         // Read it again: a sync may have changed the recipe while you were choosing.
         Recipe r = app.store.recipe(id);
         if (r == null) return;
         if (video != null) r.video = video;
         if (reel != null) r.reel = reel;
+        if (pin != null) r.pin = pin;
         try {
             app.store.saveRecipe(r);
         } catch (org.json.JSONException e) {
@@ -446,16 +465,17 @@ final class RecipeScreen {
         view(id);
     }
 
-    /** A YouTube video or Instagram reel shared to Rasoi: which recipe is it for? */
+    /** A YouTube video, Instagram reel or Pinterest pin shared to Rasoi: which recipe is it for? */
     void attach(final String link) {
         final boolean instagram = !Videos.reel(link).isEmpty();
-        final String what = instagram ? "reel" : "video";
+        final boolean pinterest = !Videos.pin(link).isEmpty();
+        final String what = instagram ? "reel" : pinterest ? "pin" : "video";
         final List<Recipe> recipes = app.store.recipes();
         String[] names = new String[recipes.size() + 1];
         names[0] = "＋ New recipe with this " + what;
         for (int i = 0; i < recipes.size(); i++) {
             Recipe r = recipes.get(i);
-            names[i + 1] = r.name + ((instagram ? r.reel : r.video).isEmpty() ? "" : "  ▶");
+            names[i + 1] = r.name + ((instagram ? r.reel : pinterest ? r.pin : r.video).isEmpty() ? "" : "  ▶");
         }
         new AlertDialog.Builder(app).setTitle("Save this " + what + " to")
                 .setItems(names, new DialogInterface.OnClickListener() {
@@ -463,6 +483,7 @@ final class RecipeScreen {
                         if (which == 0) {
                             Recipe fresh = new Recipe();
                             if (instagram) fresh.reel = link;
+                            else if (pinterest) fresh.pin = link;
                             else fresh.video = link;
                             edit(fresh);
                             return;
@@ -470,15 +491,63 @@ final class RecipeScreen {
                         final Recipe r = recipes.get(which - 1);
                         final Runnable save = new Runnable() {
                             public void run() {
-                                saveLinks(r.id, instagram ? null : link, instagram ? link : null);
+                                saveLinks(r.id, instagram || pinterest ? null : link, instagram ? link : null,
+                                        pinterest ? link : null);
                             }
                         };
-                        String old = instagram ? r.reel : r.video;
+                        String old = instagram ? r.reel : pinterest ? r.pin : r.video;
                         if (old.isEmpty() || old.equals(link)) save.run();
                         else app.confirm("Replace the " + what + " saved for " + r.name + "?", "Replace", save);
                     }
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    /** The pin's picture first, like a video's, then Pinterest. */
+    void previewPin(final Recipe r) {
+        final String link = Videos.pin(r.pin);
+        if (link.isEmpty()) return;
+        FrameLayout frame = new FrameLayout(app);
+        frame.setBackground(ui.fill(Ui.TEXT, 14));
+        frame.setClipToOutline(true);
+        final ImageView picture = new ImageView(app);
+        picture.setScaleType(ImageView.ScaleType.FIT_CENTER); // pins are tall; show the whole of it
+        picture.setContentDescription("Pin preview");
+        frame.addView(picture, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        final TextView status = ui.text("Loading the preview…", 13, Ui.MUTED);
+        status.setPadding(0, ui.dp(8), 0, 0);
+        LinearLayout body = ui.column();
+        body.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
+        int height = Math.max(200, Math.min(420, app.getResources().getConfiguration().screenHeightDp - 320));
+        body.addView(frame, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(height)));
+        body.addView(status);
+        ScrollView scroll = new ScrollView(app);
+        scroll.addView(body);
+        final AlertDialog dialog = new AlertDialog.Builder(app).setTitle(r.name).setView(scroll)
+                .setPositiveButton("Open in Pinterest", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) { open(link); }
+                })
+                .setNegativeButton("Close", null)
+                .create();
+        frame.setContentDescription("Open in Pinterest");
+        frame.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                dialog.dismiss();
+                open(link);
+            }
+        });
+        dialog.show();
+        app.images.loadPin(link, new Images.Loaded() {
+            public void done(Bitmap b) {
+                if (b == null) {
+                    status.setText("The preview could not load. You can still open the pin.");
+                } else {
+                    picture.setImageBitmap(b);
+                    status.setVisibility(View.GONE);
+                }
+            }
+        });
     }
 
     /**
@@ -645,6 +714,9 @@ final class RecipeScreen {
         form.addView(ui.text("Instagram reel link (optional)", 13, Ui.MUTED));
         final EditText reel = linkInput("https://www.instagram.com/reel/…", r.reel);
         form.addView(reel, Ui.match());
+        form.addView(ui.text("Pinterest pin link (optional)", 13, Ui.MUTED));
+        final EditText pin = linkInput("https://pin.it/…", r.pin);
+        form.addView(pin, Ui.match());
 
         ScrollView scroll = new ScrollView(app);
         scroll.addView(form);
@@ -664,9 +736,10 @@ final class RecipeScreen {
                     name.setError("Give it a name");
                     return;
                 }
-                if (!linksFine(video, reel)) return;
+                if (!linksFine(video, reel, pin)) return;
                 r.video = Videos.link(video.getText().toString().trim());
                 r.reel = Videos.reel(reel.getText().toString().trim());
+                r.pin = Videos.pin(pin.getText().toString().trim());
                 String meals = "";
                 for (int i = 0; i < 3; i++) if (boxes[i].isChecked()) meals += "BLD".charAt(i);
                 r.meals = meals.isEmpty() ? "BLD" : meals;

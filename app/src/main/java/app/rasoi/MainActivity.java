@@ -171,13 +171,14 @@ public class MainActivity extends Activity {
         shared(intent);
     }
 
-    /** Text shared to Rasoi is a video link; pictures and PDFs are bills. */
+    /** Text shared to Rasoi is a video or pin link; pictures and PDFs are bills. */
     private void shared(Intent intent) {
         if (Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
             CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
             String link = Videos.link(text == null ? null : text.toString());
             if (link.isEmpty()) link = Videos.reel(text == null ? null : text.toString());
-            if (link.isEmpty()) toast("Rasoi can only take a YouTube or Instagram video link");
+            if (link.isEmpty()) link = Videos.pin(text == null ? null : text.toString());
+            if (link.isEmpty()) toast("Rasoi can only take a YouTube, Instagram or Pinterest link");
             else new RecipeScreen(this).attach(link);
             return;
         }

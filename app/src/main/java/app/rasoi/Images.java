@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import app.rasoi.core.Photos;
+import app.rasoi.core.Videos;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -498,6 +499,68 @@ final class Images {
                 });
             }
         }).start();
+    }
+
+    /**
+     * A pin's picture, found by following a short link and asking Pinterest about the pin. Null if
+     * any step fails; the pin can still be opened.
+     */
+    void loadPin(final String link, final Loaded loaded) {
+        Bitmap ready = memory.get(link);
+        if (ready != null) {
+            loaded.done(ready);
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                Bitmap found = null;
+                try {
+                    String about = Videos.pinAbout(Videos.shortPin(link) ? follow(link) : link);
+                    if (!about.isEmpty()) {
+                        String picture = Videos.pinPicture(text(about));
+                        if (!picture.isEmpty()) {
+                            byte[] data = fetch(picture);
+                            found = BitmapFactory.decodeByteArray(data, 0, data.length);
+                        }
+                    }
+                } catch (IOException e) {
+                    Log.w("Rasoi", "No picture for that pin: " + e);
+                }
+                final Bitmap b = found;
+                main.post(new Runnable() {
+                    public void run() {
+                        if (b != null) memory.put(link, b);
+                        loaded.done(b);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    /** The pin a pin.it link leads to, or "". Only Pinterest's own addresses are visited. */
+    private static String follow(String link) throws IOException {
+        URL at = new URL(link);
+        for (int hop = 0; hop < 5; hop++) {
+            HttpURLConnection c = (HttpURLConnection) at.openConnection();
+            String next;
+            try {
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(12000);
+                c.setRequestProperty("User-Agent", AGENT);
+                next = c.getResponseCode() / 100 == 3 ? c.getHeaderField("Location") : null;
+            } finally {
+                c.disconnect();
+            }
+            if (next == null) return "";
+            at = new URL(at, next);
+            String pin = Videos.pin(at.toString());
+            if (!pin.isEmpty() && !Videos.shortPin(pin)) return pin;
+            String host = at.getHost();
+            if (!at.getProtocol().equals("https") || !(host.equals("pin.it") || host.equals("pinterest.com")
+                    || host.endsWith(".pinterest.com"))) return "";
+        }
+        return "";
     }
 
     /** At about {@code size} pixels on the short side, the right way up. */

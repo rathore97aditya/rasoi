@@ -128,7 +128,7 @@ final class Tour {
                 "The + puts a dish on a day. Tapping the picture opens the recipe.")
                 .press("t-card-plus", "tap the + and pick a day.", "That is how a dish gets onto a day.", "t-card"));
         s.add(new Step(2, 2, false, RECIPE, "t-video", "Videos",
-                "Watch the YouTube video or Instagram reel saved with a recipe. To save one, share it to Rasoi."));
+                "Open the YouTube video, Instagram reel or Pinterest pin saved with a recipe. To save one, share it to Rasoi."));
         s.add(new Step(2, 2, false, RECIPE, "t-actions", "More for a recipe",
                 "Add it to the week. The three dots edit it, change its photo or links, or delete it."));
 

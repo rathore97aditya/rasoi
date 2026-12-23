@@ -15,6 +15,8 @@ public final class Recipe {
     public String video = "";
     /** An Instagram reel link, or "". */
     public String reel = "";
+    /** A Pinterest pin link, or "". */
+    public String pin = "";
     /** Served with a main (roti, rice), never suggested as a meal on its own. */
     public boolean side;
 

@@ -908,6 +908,7 @@ final class WeekScreen {
             options.add("View recipe");
             options.add(recipe.video.isEmpty() ? "Search YouTube" : "Watch video");
             if (!recipe.reel.isEmpty()) options.add("Watch reel");
+            if (!recipe.pin.isEmpty()) options.add("View pin");
         }
         if (entry.isLeftovers()) {
             if (cooked) options.add("Undo eaten");
@@ -930,7 +931,8 @@ final class WeekScreen {
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         String choice = labels[which];
-                        if (choice.startsWith("View")) new RecipeScreen(app).view(recipe.id);
+                        if (choice.equals("View pin")) new RecipeScreen(app).previewPin(recipe);
+                        else if (choice.equals("View recipe")) new RecipeScreen(app).view(recipe.id);
                         else if (choice.equals("Watch video")) new RecipeScreen(app).preview(recipe.name, recipe.video);
                         else if (choice.equals("Watch reel")) new RecipeScreen(app).previewReel(recipe);
                         else if (choice.equals("Search YouTube")) {

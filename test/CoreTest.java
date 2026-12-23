@@ -645,6 +645,44 @@ public class CoreTest {
 
     // ---- Instagram reels ----
 
+    static void pins() throws Exception {
+        String clean = "https://www.pinterest.com/pin/533113674639273155/";
+        for (String in : new String[] {clean, "https://in.pinterest.com/pin/paneer-butter-masala--533113674639273155/",
+                "https://www.pinterest.co.uk/pin/533113674639273155", "pinterest.com/pin/533113674639273155/?mt=login",
+                "https://www.pinterest.com/pin/533113674639273155/sent/?invite_code=abc&sender=1&sfo=1",
+                "Look https://pinterest.com.au/pin/533113674639273155/ yum"}) {
+            check(Videos.pin(in).equals(clean), in);
+        }
+        String shortLink = "https://pin.it/4fGh7JkLm";
+        for (String in : new String[] {shortLink, "Check out this pin " + shortLink, "pin.it/4fGh7JkLm"}) {
+            check(Videos.pin(in).equals(shortLink) && Videos.shortPin(in), in);
+        }
+        check(!Videos.shortPin(clean), "a full link is not short");
+        for (String in : new String[] {"https://www.pinterest.com/someone/dinner/", "https://pin.it/", "https://spin.it/abcdef",
+                "https://evil.example/pin.it/abcdef", "https://pinterest.com.evil.example/pin/533113674639273155/",
+                "https://youtu.be/abcDEF_-123", "https://www.instagram.com/reel/C9abc_DE-12/", ""}) {
+            check(Videos.pin(in).isEmpty(), in);
+        }
+        check(Videos.pin(null).isEmpty(), "no text");
+        check(Videos.link(shortLink).isEmpty() && Videos.reel(shortLink).isEmpty(), "a pin is only a pin");
+        check(Videos.pinAbout(clean).equals("https://www.pinterest.com/oembed.json?url="
+                + "https%3A%2F%2Fwww.pinterest.com%2Fpin%2F533113674639273155%2F"), "where a pin is described");
+        check(Videos.pinAbout(shortLink).isEmpty(), "a short link has to be followed first");
+        check(Videos.pinPicture("{\"thumbnail_url\":\"https://i.pinimg.com/236x/7d/47/a.jpg\"}")
+                .equals("https://i.pinimg.com/474x/7d/47/a.jpg"), "pin picture");
+        check(Videos.pinPicture("{\"thumbnail_url\":\"https://elsewhere.example/a.jpg\"}").isEmpty()
+                && Videos.pinPicture("{\"error\":\"not found\"}").isEmpty()
+                && Videos.pinPicture("<html>").isEmpty(), "no pin picture");
+
+        Store a = new Store(), b = new Store();
+        Recipe r = new Recipe();
+        r.name = "Pinned paneer";
+        r.pin = shortLink;
+        a.saveRecipe(r);
+        b.merge(a.toArray());
+        check(b.recipe(r.id).pin.equals(shortLink), "a pin reaches the other phone");
+    }
+
     static void reels() throws Exception {
         String clean = "https://www.instagram.com/reel/C9abc_DE-12/";
         for (String in : new String[] {clean, "https://www.instagram.com/reel/C9abc_DE-12/?igsh=tracking",
@@ -1466,6 +1504,7 @@ public class CoreTest {
         pictures();
         videos();
         reels();
+        pins();
         covers();
         System.out.println("CoreTest: " + checks + " checks passed");
     }

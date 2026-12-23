@@ -4,11 +4,13 @@ import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
- * YouTube and Instagram links for recipes. Only the video's id is taken from what was pasted or
- * shared, and the address is rebuilt from it, so a saved link (or one arriving through sync) can
- * only open those two.
+ * YouTube, Instagram and Pinterest links for recipes. Only the video's or pin's id is taken from
+ * what was pasted or shared, and the address is rebuilt from it, so a saved link (or one arriving
+ * through sync) can only open those three.
  */
 public final class Videos {
     private Videos() { }
@@ -47,6 +49,52 @@ public final class Videos {
         String kind = m.group(2).toLowerCase(java.util.Locale.US);
         if (kind.equals("reels")) kind = "reel";
         return "https://www.instagram.com/" + kind + "/" + m.group(3) + "/";
+    }
+
+    /** A pin's own address, or the short pin.it one that the Pinterest app shares. */
+    private static final Pattern PIN = Pattern.compile(
+            "(?i)(?<![\\w.@/-])(?:https?://)?(?:"
+            + "pin\\.it/((?-i)[A-Za-z0-9]{4,30})(?![A-Za-z0-9_-])"
+            + "|(?:[a-z]{2}\\.|www\\.)?pinterest\\.(?:com(?:\\.[a-z]{2})?|co\\.[a-z]{2}|[a-z]{2})"
+            + "/pin/(?:[^\\s/?#]*--)?(\\d{6,25})(?![\\w-]))");
+
+    /** The clean link to the first Pinterest pin mentioned in the text, or "". */
+    public static String pin(String text) {
+        if (text == null) return "";
+        Matcher m = PIN.matcher(text);
+        if (!m.find()) return "";
+        return m.group(1) != null ? "https://pin.it/" + m.group(1)
+                : "https://www.pinterest.com/pin/" + m.group(2) + "/";
+    }
+
+    /** A short link only says which pin it means once it has been followed. */
+    public static boolean shortPin(String link) {
+        return pin(link).startsWith("https://pin.it/");
+    }
+
+    /** Where Pinterest describes a pin (its title and picture), or "" for anything but a full pin link. */
+    public static String pinAbout(String link) {
+        String clean = pin(link);
+        if (clean.isEmpty() || shortPin(clean)) return "";
+        try {
+            return "https://www.pinterest.com/oembed.json?url=" + URLEncoder.encode(clean, "UTF-8");
+        } catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * The pin's picture from that description, in a phone-sized copy, or "" if there is none on
+     * Pinterest's own picture server.
+     */
+    public static String pinPicture(String json) {
+        try {
+            String url = new JSONObject(json).optString("thumbnail_url");
+            if (!url.startsWith("https://i.pinimg.com/")) return "";
+            return url.replace("https://i.pinimg.com/236x/", "https://i.pinimg.com/474x/");
+        } catch (JSONException e) {
+            return "";
+        }
     }
 
     /** The preview picture YouTube keeps for a saved link, or "" if it is not one. */
