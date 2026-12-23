@@ -318,14 +318,17 @@ public final class Shopping {
             if (names[i] == null) {
                 if (NOT_ITEM.matcher(row).find() || onlyAmounts(row) || !row.matches(".*\\p{L}{3}.*")) continue;
                 // It has to look bought: a size or a bill's quantity on the line, or a size or count below.
-                boolean bought = hasAmount(row) || quantityColumn(row) > 0 || (i + 1 < n && names[i + 1] == null
-                        && onlyAmounts(rows.get(i + 1)) && hasAmount(rows.get(i + 1)));
+                boolean bought = hasAmount(row) || quantityColumn(row) > 0;
+                // On an order screen the price often sits on a line of its own between name and size.
+                for (int j = i + 1; !bought && j <= i + 2 && j < n && names[j] == null && onlyAmounts(rows.get(j)); j++) {
+                    bought = hasAmount(rows.get(j));
+                }
                 if (!bought) continue;
             }
             StringBuilder around = new StringBuilder(row);
-            for (int j = i + 1; j <= i + 2 && j < n && names[j] == null; j++) {
-                // A line with words of its own is probably another product.
-                if (!hasAmount(rows.get(j)) || !onlyAmounts(rows.get(j))) break;
+            for (int j = i + 1; j <= i + 3 && j < n && names[j] == null; j++) {
+                // A line with words of its own is probably another product; a bare price is passed over.
+                if (!onlyAmounts(rows.get(j))) break;
                 around.append("  ").append(rows.get(j));
             }
             String key = key(row);

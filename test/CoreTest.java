@@ -282,6 +282,12 @@ public class CoreTest {
                 "Place of Supply: Haryana  PAN AAECT6220G", "B0DY8CQ9W4 (B0DY8CQ9W4) 2 x 28.00"), known, null));
         check(wrapped.equals("1 mango; 1 butter"), "wrapped: " + wrapped);
 
+        // as the phone really reads an order screen: the price lands between the name and the size
+        String split = lines(Shopping.readBill(java.util.Arrays.asList("Order summary", "Amul Taaza Toned Milk", "₹84",
+                "500 ml x 3", "Fresh Coriander (Dhaniya)", "₹15", "100 g x 1", "Banana Robusta", "₹45", "6 pcs",
+                "Haldiram Soan Papdi", "₹140", "250 g x 1", "Delivery fee", "₹25"), known, null));
+        check(split.equals("1500 ml milk; 100 g coriander; 6 banana; -250 g haldiram soan papdi"), "split: " + split);
+
         List<List<Ingredient>> two = new java.util.ArrayList<List<Ingredient>>();
         two.add(IngredientParser.parseAll("1 kg onion\n200 g paneer"));
         two.add(IngredientParser.parseAll("200 g paneer\n2 kg potato"));

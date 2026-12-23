@@ -80,10 +80,24 @@ send() {
         -d content://media/external/images/media/$id --eu android.intent.extra.STREAM content://media/external/images/media/$id --grant-read-uri-permission
     sleep 25
 }
-send bill; shot b1-bill
+start=$(date +%s); send bill
+# The first read on a software-only phone is slow; wait until the check list is up.
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    $adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    $adb shell cat /sdcard/ui.xml | grep -q 'text="CANCEL"' && $adb shell cat /sdcard/ui.xml | grep -q 'text="ADD"' && break
+    sleep 8
+done
+echo "bill read after $(($(date +%s) - start)) s"
+shot b1-bill
 $adb shell input swipe 540 1500 540 700 400; sleep 3; shot b2-bill-more
 tapText "CANCEL" || true
-send order; shot b3-order
+send order
+for n in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    $adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
+    $adb shell cat /sdcard/ui.xml | grep -q 'text="ADD"' && break
+    sleep 8
+done
+shot b3-order
 tapText "ADD" && shot b4-added || true
 $adb logcat -d | grep -E "AndroidRuntime" | grep -E "E |FATAL" | head -20 || true
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
