@@ -61,6 +61,9 @@ public final class Names {
     static Map<String, String> aliases(Collection<String> known) {
         Map<String, String> out = new LinkedHashMap<String, String>();
         for (String[] row : COMMON) for (String alias : row) out.put(alias, row[0]);
+        for (Map.Entry<String, String> e : Catalog.aliases().entrySet()) {
+            if (!out.containsKey(e.getKey())) out.put(e.getKey(), e.getValue());
+        }
         for (String k : known) {
             String c = clean(k);
             if (c.length() < 2) continue;
@@ -77,18 +80,82 @@ public final class Names {
      */
     public static String find(String line, Collection<String> known) {
         String text = " " + clean(line) + " ";
+        // "Onion flavour chips" is chips: with such a word on the line, only a product named by the
+        // last of them counts, so nothing made from a grocery is read as the grocery.
+        String made = null;
+        boolean flavoured = false;
+        java.util.regex.Matcher words = PROCESSED.matcher(text);
+        while (words.find()) {
+            if (words.group().startsWith("flavo")) flavoured = true;
+            else made = words.group();
+        }
+        if (made == null && flavoured) return null;
         String best = null, name = null;
         for (Map.Entry<String, String> e : aliases(known).entrySet()) {
             String alias = e.getKey();
             boolean hit = text.contains(" " + alias + " ") || text.contains(" " + alias + "s ")
                     || text.contains(" " + alias + "es ");
-            if (hit && (best == null || alias.length() > best.length())) {
+            // "No Maida" on a label is the one thing that is not in the packet.
+            if (text.contains(" no " + alias) || text.contains(" zero " + alias)) continue;
+            if (hit && (made == null || alias.contains(made))
+                    && (best == null || alias.length() > best.length())) {
                 best = alias;
                 name = e.getValue();
             }
         }
-        if (best == null) return null;
-        return processed(text, best) ? null : name;
+        return name;
+    }
+
+    /**
+     * Puts right what a camera reader often gets wrong: "0nion" is onion, "5OOg" is 500 g. Only
+     * letters and digits that cannot be meant as written are changed.
+     */
+    static String tidyReading(String line) {
+        StringBuilder out = new StringBuilder();
+        for (String word : line.split(" ", -1)) {
+            if (out.length() > 0) out.append(' ');
+            java.util.regex.Matcher size = SIZE_WORD.matcher(word);
+            if (size.matches() && size.group(1).matches(".*\\d.*")) {
+                out.append(size.group(1).replace('O', '0').replace('o', '0').replace('l', '1').replace('I', '1'))
+                        .append(size.group(2));
+            } else if (word.matches("(?i)[015]?[a-z]+[015][a-z015]*|[015][a-z]{3,}") && word.length() > 3) {
+                out.append(word.replace('0', 'o').replace('1', 'l').replace('5', 's'));
+            } else {
+                out.append(word);
+            }
+        }
+        return out.toString();
+    }
+
+    private static final Pattern SIZE_WORD = Pattern.compile("(?i)([0-9OolI.]+)(kgs?|gms?|g|ml|ltr|l)");
+
+    /**
+     * Like {@link #find}, then forgiving one wrong letter in a long word, which is as far as a
+     * misread "Panecr" goes without turning one food into another.
+     */
+    static String findRead(String line, Collection<String> known) {
+        String name = find(line, known);
+        if (name != null) return name;
+        String text = " " + clean(line) + " ";
+        if (PROCESSED.matcher(text).find()) return null;
+        for (String word : text.trim().split(" ")) {
+            if (word.length() < 6) continue;
+            for (Map.Entry<String, String> e : aliases(known).entrySet()) {
+                String alias = e.getKey();
+                if (alias.length() >= 6 && alias.indexOf(' ') < 0 && oneLetterOff(word, alias)) return e.getValue();
+            }
+        }
+        return null;
+    }
+
+    /** One letter swapped, missing or extra. A trailing "s" is a plural, not a mistake. */
+    static boolean oneLetterOff(String a, String b) {
+        if (a.equals(b) || a.equals(b + "s") || Math.abs(a.length() - b.length()) > 1) return false;
+        int i = 0;
+        while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) i++;
+        if (a.length() == b.length()) return a.substring(i + 1).equals(b.substring(i + 1));
+        String longer = a.length() > b.length() ? a : b, shorter = a.length() > b.length() ? b : a;
+        return longer.substring(i + 1).equals(shorter.substring(i));
     }
 
     /** Whether the line is something made from the grocery, not the grocery itself. */

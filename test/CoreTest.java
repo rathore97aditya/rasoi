@@ -214,8 +214,11 @@ public class CoreTest {
         said(known, "  ", "");
 
         check("onion".equals(Names.find("Fresh Onion (Pyaz)", known)), "bracket name");
-        check(Names.find("Kissan Tomato Ketchup", known) == null, "ketchup is not tomato");
-        check(Names.find("Lays Onion Flavour Chips", known) == null, "chips are not onion");
+        check("ketchup".equals(Names.find("Kissan Tomato Ketchup", known)), "ketchup is not tomato");
+        check("chips".equals(Names.find("Lays Onion Flavour Chips", known)), "chips are not onion");
+        check("soup".equals(Names.find("Knorr Tomato Soup", known)), "soup is not tomato");
+        check("cheese bites".equals(Names.find("Potato Cheese Bites 235 gm", known)), "bites are not potato");
+        check("biscuits".equals(Names.find("Britannia Chocolate Biscuits", known)), "the last word names it");
         check("chole masala".equals(Names.find("MDH Chole Masala 100 g", known)), "longest match");
         check("cabbage".equals(Names.find("Patta Gobi 1 pc", known)), "cabbage");
         check(Names.find("Delivery fee", known) == null && Names.find("Total bill 450", known) == null, "not groceries");
@@ -225,7 +228,7 @@ public class CoreTest {
                 "Your order", "Onion (Pyaz)", "1 kg x 2  ₹78", "Amul Taaza Toned Milk", "500 ml x 3  ₹84",
                 "Kissan Tomato Ketchup", "950 g x 1", "Banana Robusta", "6 pcs  ₹45", "Delivery fee ₹25",
                 "Fresh Paneer 200 g  x1", "Handling charge"), known));
-        check(order.equals("2 kg onion; 1500 ml milk; 6 banana; 200 g paneer"), "order: " + order);
+        check(order.equals("2 kg onion; 1500 ml milk; 950 g ketchup; 6 banana; 200 g paneer"), "order: " + order);
 
         // a printed bill: columns are item, quantity, rate, amount
         String bill = show(Shopping.fromText(java.util.Arrays.asList(
@@ -236,6 +239,48 @@ public class CoreTest {
         List<Shopping.Box> boxes = java.util.Arrays.asList(new Shopping.Box("28.00", 300, 101, 121),
                 new Shopping.Box("TATA SALT 1KG", 10, 100, 120), new Shopping.Box("next line", 10, 130, 150));
         check(Shopping.rows(boxes).equals(java.util.Arrays.asList("TATA SALT 1KG  28.00", "next line")), "rows " + Shopping.rows(boxes));
+
+        // read off a picture: unknown products are listed unticked, not dropped
+        Store memory = new Store();
+        List<String> screen = java.util.Arrays.asList("Your order", "0nion (Pyaz)", "1 kg x 2  ₹78",
+                "Amul Butter Pasteurised", "1OOg x 1  ₹62", "Haldiram Soan Papdi", "250 g x 1  ₹140",
+                "Fresh Panecr 200 g  x1", "Delivery fee ₹25", "Item total  ₹305", "12 Made Up Road, Gurgaon",
+                "Arriving in 10 mins");
+        String read = lines(Shopping.readBill(screen, known, memory));
+        check(read.equals("2 kg onion; 100 g butter; -250 g haldiram soan papdi; 200 g paneer"), "screen: " + read);
+        String unknownBill = lines(Shopping.readBill(java.util.Arrays.asList("AVENUE SUPERMARTS LTD",
+                "MARIE GOLD BISCUIT  2  30.00  60.00", "VIM BAR 300G  1  28.00  28.00", "NAPHTHALENE BALLS 100G  1  40.00  40.00", "Items: 3  Qty: 4",
+                "TOTAL  88.00"), known, memory));
+        check(unknownBill.equals("2 biscuits; -300 g dishwash; -100 g naphthalene balls"), "bill: " + unknownBill);
+        check(GroceryPlanner.category("dishwash").equals("Household")
+                && GroceryPlanner.category("biscuits").equals("Snacks & drinks")
+                && GroceryPlanner.category("atta").equals(GroceryPlanner.CATEGORIES[2]), "shelves");
+
+        // corrections are remembered; unticking a known grocery teaches nothing
+        List<Invoice.Line> first = Shopping.readBill(screen, known, memory);
+        Shopping.learn(memory, first.get(2), true, IngredientParser.parse("250 g soan papdi"));
+        Shopping.learn(memory, first.get(0), false, null);
+        check(memory.save().contains("\"was\":\"250 g haldiram soan papdi\""), "the pair is kept: " + memory.save());
+        // a changed amount is kept for later, the line is not replayed with it
+        Shopping.learn(memory, first.get(1), true, IngredientParser.parse("2 kg butter"));
+        check(memory.save().contains("billfix:amul butter pasteurised"), "amount fix kept");
+        read = lines(Shopping.readBill(screen, known, memory));
+        check(read.equals("2 kg onion; 100 g butter; 250 g soan papdi; 200 g paneer"), "learnt: " + read);
+        Shopping.learn(memory, Shopping.readBill(screen, known, memory).get(2), false, null);
+        check(lines(Shopping.readBill(screen, known, memory)).contains("-250 g haldiram"), "forgotten");
+
+        // a tilted photo: the price sits lower than its name, further to the right
+        List<Shopping.Box> askew = java.util.Arrays.asList(
+                new Shopping.Box("TATA SALT 1KG", 10, 100, 120, 0.1), new Shopping.Box("28.00", 600, 159, 179, 0.1),
+                new Shopping.Box("SUGAR 1KG", 10, 140, 160, 0.1), new Shopping.Box("45.00", 600, 199, 219, 0.1));
+        check(Shopping.rows(askew).equals(java.util.Arrays.asList("TATA SALT 1KG  28.00", "SUGAR 1KG  45.00")),
+                "tilt " + Shopping.rows(askew));
+
+        String wrapped = lines(Shopping.readBill(java.util.Arrays.asList(
+                "1  551  Safeda /  99.00  0.00  1  99.00  0.00  99.00", "220  Banganapalli", "800  Mango (HSN-",
+                "2  890  Amul Salted  60.00  0.00  1  53.57  6.00  60.00", "126  Butter (HSN-",
+                "Place of Supply: Haryana  PAN AAECT6220G", "B0DY8CQ9W4 (B0DY8CQ9W4) 2 x 28.00"), known, null));
+        check(wrapped.equals("1 mango; 1 butter"), "wrapped: " + wrapped);
 
         List<List<Ingredient>> two = new java.util.ArrayList<List<Ingredient>>();
         two.add(IngredientParser.parseAll("1 kg onion\n200 g paneer"));
@@ -274,6 +319,14 @@ public class CoreTest {
         check(stock(s, "rice").ingredient.qty == 1, "bought after using up " + stock(s, "rice").ingredient.qty);
         s.savePantry("r", IngredientParser.parse("4 kg rice"));
         check(stock(s, "rice").ingredient.qty == 4, "recount wins");
+    }
+
+    static String lines(List<Invoice.Line> lines) {
+        StringBuilder s = new StringBuilder();
+        for (Invoice.Line l : lines) {
+            s.append(s.length() == 0 ? "" : "; ").append(l.food ? "" : "-").append(IngredientParser.format(l.item));
+        }
+        return s.toString();
     }
 
     static void gemini() throws Exception {
@@ -373,7 +426,7 @@ public class CoreTest {
         at(w, 3, 54, 140, "HSN:33049910");
         at(w, 3, 40, 160, "TOTAL:");
         String got = listed(Invoice.merge(Invoice.read(w, known)));
-        check(got.equals("1.5 l milk; 400 g sample foods potato cheese bites; 200 g bread; "
+        check(got.equals("1.5 l milk; 400 g cheese bites; 200 g bread; "
                 + "-100 g brand skin repair cream; "), got);
 
         // The number sits halfway down a wrapped row, and the tax code has its own column.
@@ -1066,7 +1119,7 @@ public class CoreTest {
         check(GroceryPlanner.shareText(s, week).contains("- onion: 5"), "share text");
         check(GroceryPlanner.category("green chilli").equals(GroceryPlanner.CATEGORIES[0]), "cat veg");
         check(GroceryPlanner.category("chilli powder").equals(GroceryPlanner.CATEGORIES[3]), "cat spice");
-        check(GroceryPlanner.category("coconut milk").equals(GroceryPlanner.CATEGORIES[4]), "cat coconut milk");
+        check(GroceryPlanner.category("coconut milk").equals(GroceryPlanner.CATEGORIES[6]), "cat coconut milk");
         cooking();
         updates();
         suggestions();

@@ -13,7 +13,8 @@ public final class GroceryPlanner {
     private GroceryPlanner() { }
 
     public static final String[] CATEGORIES = {
-            "Vegetables & fruit", "Dairy", "Grains, pulses & bread", "Spices, oil & basics", "Other"
+            "Vegetables & fruit", "Dairy", "Grains, pulses & bread", "Spices, oil & basics", "Snacks & drinks",
+            "Household", "Other"
     };
 
     public static final class Line {
@@ -43,12 +44,16 @@ public final class GroceryPlanner {
     }
 
     public static String category(String name) {
+        String plain = name.toLowerCase(Locale.US).trim();
+        int shelf = Catalog.shelf(plain);
+        if (shelf < 0) shelf = Catalog.shelf(normalise(plain));
+        if (shelf >= 0) return CATEGORIES[shelf];
         String n = " " + normalise(name) + " ";
         if (has(n, "powder", "masala", "seed", " oil ", "salt", "sugar", "jeera", "cumin", "hing",
                 "turmeric", "sauce", "vinegar", "bay leaf", "cardamom", "cinnamon", "clove", "black pepper",
                 "jaggery", "pickle")) return CATEGORIES[3];
         if (has(n, "milk", "curd", "yogurt", "paneer", "butter", "ghee", "cheese", "cream", "dahi"))
-            return n.contains("peanut butter") || n.contains("coconut milk") ? CATEGORIES[4] : CATEGORIES[1];
+            return n.contains("peanut butter") || n.contains("coconut milk") ? CATEGORIES[6] : CATEGORIES[1];
         if (has(n, "rice", "atta", "flour", "besan", "dal", "rajma", "chana", "chickpea", "poha", "rava",
                 "sooji", "oat", "bread", "lentil", "batter", "pasta", "noodle", "quinoa", "sevai", "pav "))
             return CATEGORIES[2];
@@ -57,7 +62,7 @@ public final class GroceryPlanner {
                 "cucumber", "methi", "mint", "curry leaf", "banana", "apple", "fruit", "mango", "brinjal",
                 "okra", "bhindi", "mushroom", "beetroot", "gourd", "pumpkin", "corn", "coconut", "vegetable"))
             return CATEGORIES[0];
-        return CATEGORIES[4];
+        return CATEGORIES[6];
     }
 
     private static boolean has(String haystack, String... needles) {

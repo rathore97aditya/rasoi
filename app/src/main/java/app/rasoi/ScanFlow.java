@@ -232,6 +232,16 @@ final class ScanFlow {
     private void askReader(final List<Uri> uris) {
         boolean pdf = false;
         for (Uri u : uris) pdf |= "application/pdf".equals(app.getContentResolver().getType(u));
+        boolean reels = false;
+        for (Recipe r : app.store.recipes()) reels |= !r.reel.isEmpty();
+        // One picture shared from outside may be a reel's screenshot rather than a bill.
+        final boolean maybeCover = fromShare && reels && !pdf && uris.size() == 1;
+        boolean key = !geminiKey(app).isEmpty();
+        // With no Gemini key there is nothing to choose: read it here, with no setup at all.
+        if (!key && !maybeCover) {
+            onPhone(uris);
+            return;
+        }
         String count = uris.size() == 1 ? (pdf ? "1 PDF" : "1 picture") : uris.size() + " files";
         String warning = pdf
                 ? "An invoice usually shows your name, address and phone number, and all of it goes to "
@@ -239,8 +249,8 @@ final class ScanFlow {
                 : "The picture goes to Google, which can use it to improve its products on the free tier, "
                         + "so crop out your address.";
         final AlertDialog dialog = new AlertDialog.Builder(app).setTitle("Read " + count)
-                .setMessage("This phone: nothing is sent anywhere. It only finds groceries Rasoi knows by "
-                        + "name and makes more mistakes.\n\nGemini: reads more layouts. " + warning)
+                .setMessage("This phone: nothing is sent anywhere. It ticks groceries Rasoi knows, lists the "
+                        + "rest unticked and remembers your corrections.\n\nGemini: reads more layouts. " + warning)
                 .setPositiveButton("Gemini", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { withGemini(uris); }
                 })
@@ -251,10 +261,7 @@ final class ScanFlow {
                     public void onClick(DialogInterface d, int which) { removePhoto(); }
                 })
                 .create();
-        boolean reels = false;
-        for (Recipe r : app.store.recipes()) reels |= !r.reel.isEmpty();
-        // One picture shared from outside may be a reel's screenshot rather than a bill.
-        if (fromShare && reels && !pdf && uris.size() == 1) {
+        if (maybeCover) {
             LinearLayout extra = app.ui.column();
             extra.setPadding(app.ui.dp(20), app.ui.dp(12), app.ui.dp(20), 0);
             extra.addView(app.ui.button("It's a reel's cover picture", false, new View.OnClickListener() {
@@ -310,22 +317,22 @@ final class ScanFlow {
         PhoneReader.read(pages.pictures, new PhoneReader.Done() {
             public void read(List<List<String>> rowsPerPicture) {
                 List<String> known = Shopping.known(app.store);
-                List<List<Ingredient>> screenshots = new ArrayList<List<Ingredient>>();
+                List<List<Invoice.Line>> screenshots = new ArrayList<List<Invoice.Line>>();
                 // The pages of one PDF are read as one long bill.
                 Map<Integer, List<String>> documents = new LinkedHashMap<Integer, List<String>>();
                 for (int i = 0; i < rowsPerPicture.size(); i++) {
                     int document = pages.document.get(i);
                     if (document < 0) {
-                        screenshots.add(Shopping.fromText(rowsPerPicture.get(i), known));
+                        screenshots.add(Shopping.readBill(rowsPerPicture.get(i), known, app.store));
                         continue;
                     }
                     if (!documents.containsKey(document)) documents.put(document, new ArrayList<String>());
                     documents.get(document).addAll(rowsPerPicture.get(i));
                 }
-                List<List<Ingredient>> scans = new ArrayList<List<Ingredient>>();
-                for (List<String> rows : documents.values()) scans.add(Shopping.fromText(rows, known));
+                List<List<Invoice.Line>> scans = new ArrayList<List<Invoice.Line>>();
+                for (List<String> rows : documents.values()) scans.add(Shopping.readBill(rows, known, app.store));
                 List<Invoice.Line> all = new ArrayList<Invoice.Line>(pages.invoiceLines);
-                all.addAll(food(Shopping.combine(screenshots, scans)));
+                all.addAll(Shopping.combineLines(screenshots, scans));
                 finish(wait, mine, Invoice.merge(all), null, pages.cut);
             }
 
@@ -392,11 +399,16 @@ final class ScanFlow {
         } else if (found == null || found.isEmpty()) {
             app.message("No groceries found", "Try the other reader, or type them in under At home on the Grocery tab.");
         } else {
-            boolean unticked = false;
-            for (Invoice.Line l : found) unticked |= !l.food;
+            boolean unticked = false, unsure = false;
+            for (Invoice.Line l : found) {
+                unticked |= !l.food;
+                unsure |= !l.food && !l.source.isEmpty()
+                        && !GroceryPlanner.category(l.item.name).equals("Household");
+            }
             show(found, (cut ? "Only the first " + MAX_PICTURES + " pages were read. " : "")
                     + found.size() + (found.size() == 1 ? " item. " : " items. ")
-                    + (unticked ? "Fees and things that are not food start unticked. " : "")
+                    + (unsure ? "Names Rasoi does not know start unticked: tick to add, fix the name, and it "
+                            + "remembers. " : unticked ? "Fees and things that are not food start unticked. " : "")
                     + "Untick or correct anything that is wrong.");
         }
     }
@@ -509,7 +521,11 @@ final class ScanFlow {
             BitmapFactory.decodeStream(in, null, o);
         }
         int sample = 1;
-        while ((long) (o.outWidth / sample) * (o.outHeight / sample) > 6000000L) sample *= 2;
+        // Small print needs pixels: shrink only very large photos, never below 1000 across.
+        while ((long) (o.outWidth / sample) * (o.outHeight / sample) > 12500000L
+                && Math.min(o.outWidth, o.outHeight) / (sample * 2) >= 1000) {
+            sample *= 2;
+        }
         o.inJustDecodeBounds = false;
         o.inSampleSize = sample;
         Bitmap b;
@@ -589,11 +605,18 @@ final class ScanFlow {
                         List<Ingredient> chosen = new ArrayList<Ingredient>();
                         List<String> known = Shopping.known(app.store);
                         for (int i = 0; i < lines.size(); i++) {
-                            if (!ticks.get(i).isChecked()) continue;
+                            boolean on = ticks.get(i).isChecked();
                             Ingredient x = IngredientParser.parse(lines.get(i).getText().toString());
-                            if (x == null) continue;
-                            chosen.add(new Ingredient(Names.canonical(x.name, known),
-                                    x.qty > 0 ? x.qty : 1, x.unit));
+                            Ingredient fixed = x == null ? null : new Ingredient(Names.canonical(x.name, known),
+                                    x.qty > 0 ? x.qty : 1, x.unit);
+                            if (i < items.size() && app.tour == null && (fixed != null || !on)) {
+                                try {
+                                    Shopping.learn(app.store, items.get(i), on, fixed);
+                                } catch (org.json.JSONException e) {
+                                    throw new IllegalStateException(e);
+                                }
+                            }
+                            if (on && fixed != null) chosen.add(fixed);
                         }
                         add(chosen);
                         if (after != null && !chosen.isEmpty()) after.run();
