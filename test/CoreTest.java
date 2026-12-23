@@ -1030,6 +1030,52 @@ public class CoreTest {
         check(Household.people(b).size() == 2 && Household.amount(b, two.get(0).id, b.recipe(dal)) == 1.5, "synced");
     }
 
+    static void soaking() throws Exception {
+        Store s = new Store();
+        Seed.apply(s);
+        String tue = "2026-12-22";
+        plan(s, tue, "L", "seed-rajma", 2);
+        plan(s, tue, "D", "seed-chole", 2);
+        plan(s, tue, "B", "seed-oats", 2);
+        plan(s, tue, "D", "seed-dal", 2);
+        plan(s, tue, "D", "seed-khichdi", 2);
+        List<Soak.Need> monday = Soak.on(s, "2026-12-21");
+        check(Soak.title(monday).equals("Soak rajma and chickpeas"), "soak: " + Soak.title(monday));
+        check(Soak.detail(monday).equals("For tomorrow's lunch: Rajma\nFor tomorrow's dinner: Chole"),
+                "soak detail: " + Soak.detail(monday));
+        check(Soak.on(s, tue).isEmpty() && Soak.on(s, "2026-12-20").isEmpty(), "only the evening before");
+        check("2026-12-21".equals(Soak.nextNight(s, "2026-12-10")), "next night");
+        check(Soak.nextNight(s, "2026-12-22") == null, "nothing after");
+
+        // Typed dishes, spices named after a pulse, and split dals.
+        PlanEntry typed = new PlanEntry();
+        typed.date = "2026-12-24"; typed.meal = "B"; typed.title = "Sprouts chaat";
+        s.savePlan(typed);
+        check(Soak.list(Soak.on(s, "2026-12-22")).equals("moong for sprouts"), "sprouts two evenings before");
+        check(Soak.on(s, "2026-12-23").isEmpty(), "not the evening before for sprouts");
+        check(Soak.detail(Soak.on(s, "2026-12-22")).equals("For Thursday's breakfast: Sprouts chaat"), "weekday");
+        String kala = recipeOf(s, "1 cup kala chana\n1 tbsp chana masala\n2 tbsp besan");
+        plan(s, "2026-12-26", "L", kala, 2);
+        check(Soak.list(Soak.on(s, "2026-12-25")).equals("kala chana"), "kala: " + Soak.list(Soak.on(s, "2026-12-25")));
+        String split = recipeOf(s, "1 cup chana dal\n1 tbsp chole masala\n1 can chickpeas canned\n0.5 cup moong dal");
+        plan(s, "2026-12-28", "L", split, 2);
+        check(Soak.on(s, "2026-12-27").isEmpty(), "dals, spices and tins need none: " + Soak.list(Soak.on(s, "2026-12-27")));
+        for (String title : new String[] {"Dal makhani", "Chole bhature", "Rajma chawal", "Chana dal", "Eating out"}) {
+            PlanEntry e = new PlanEntry();
+            e.date = "2026-12-30"; e.meal = "D"; e.title = title;
+            s.savePlan(e);
+        }
+        String night = Soak.list(Soak.on(s, "2026-12-29"));
+        check(night.equals("whole urad, chickpeas and rajma"), "typed titles: " + night);
+
+        // Cooked already, or nobody eating: no reminder.
+        for (PlanEntry e : s.plan(tue, tue)) if (e.recipeId.equals("seed-rajma")) Cooking.cook(s, e);
+        check(Soak.list(Soak.on(s, "2026-12-21")).equals("chickpeas"), "cooked needs none");
+        Household.setNames(s, "A", "B");
+        Household.setEaters(s, tue, "D", Household.NOBODY);
+        check(Soak.on(s, "2026-12-21").isEmpty(), "nobody at home");
+    }
+
     public static void main(String[] args) throws Exception {
         household();
         units();
@@ -1130,6 +1176,7 @@ public class CoreTest {
         updates();
         suggestions();
         shopping();
+        soaking();
         gemini();
         invoices();
         pictures();

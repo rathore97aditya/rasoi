@@ -209,6 +209,7 @@ public class MainActivity extends Activity {
         if (tour == null) reopen();
         sync(false);
         updater.resume();
+        Reminders.schedule(this);
         handler.postDelayed(periodic, EVERY);
     }
 
@@ -412,7 +413,7 @@ public class MainActivity extends Activity {
         store = new Store();
         if (file.exists()) {
             try {
-                store.load(read(file));
+                store.load(Files.read(file));
                 Seed.addSides(store);
                 save();
                 return;
@@ -432,15 +433,6 @@ public class MainActivity extends Activity {
             throw new IllegalStateException(e);
         }
         save();
-    }
-
-    private static String read(File f) throws IOException {
-        try (InputStream in = new FileInputStream(f)) {
-            ByteArrayOutputStream buf = new ByteArrayOutputStream();
-            byte[] chunk = new byte[8192];
-            for (int n; (n = in.read(chunk)) > 0; ) buf.write(chunk, 0, n);
-            return buf.toString("UTF-8");
-        }
     }
 
     /** Write to a temp file and rename, so a crash cannot leave half a database. */
@@ -468,6 +460,7 @@ public class MainActivity extends Activity {
         redraw();
         handler.removeCallbacks(delayedSync);
         handler.postDelayed(delayedSync, 4000);
+        Reminders.offer(this);
     }
 
     // ---- sync ----
@@ -777,7 +770,9 @@ public class MainActivity extends Activity {
         opened = true;
         Splash.play(this, new Runnable() {
             public void run() {
-                if (!isFinishing() && !isDestroyed() && tour == null) offerTour();
+                if (isFinishing() || isDestroyed() || tour != null) return;
+                if (prefs.getBoolean("tourOffered", false)) Reminders.offer(MainActivity.this);
+                else offerTour();
             }
         });
     }
@@ -793,6 +788,16 @@ public class MainActivity extends Activity {
                     public void onClick(DialogInterface d, int which) { startTour(-1); }
                 })
                 .setNegativeButton("Not now", null).show();
+    }
+
+    /** The answer to Android's question about notifications. */
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code != Reminders.ASK || results.length == 0) return;
+        prefs.edit().putBoolean("soakDenied", results[0] != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                .apply();
+        redraw();
     }
 
     void toast(String s) {

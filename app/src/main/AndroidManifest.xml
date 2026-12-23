@@ -5,6 +5,13 @@
     <!-- Lets the app hand its own newer version to Android, which still asks you first. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Soak reminders: shown in the evening, and set again after the phone restarts. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- So the reminder comes at the time shown, not up to an hour after it. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+
     <!-- Only for the minute or two while a shop's sign-in page is open. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
@@ -51,6 +58,13 @@
             android:name="app.rasoi.SignInService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+        <receiver
+            android:name="app.rasoi.SoakReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name="app.rasoi.InstallReceiver"
             android:exported="false" />

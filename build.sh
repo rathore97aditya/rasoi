@@ -21,10 +21,11 @@ aapt2 link -I "$JAR" --manifest "$OUT/AndroidManifest.xml" --min-sdk-version 26 
 mkdir -p "$OUT/stub" && cp tools/PhoneReader.java.stub "$OUT/stub/PhoneReader.java"
 cp tools/PdfText.java.stub "$OUT/stub/PdfText.java"
 cp tools/SignInService.java.stub "$OUT/stub/SignInService.java"
+cp tools/Newer.java.stub "$OUT/stub/Newer.java"
 # Java 8 syntax only, and no lambdas: dalvik-exchange cannot turn them into Android code.
 javac -source 8 -target 8 -encoding UTF-8 -nowarn -bootclasspath "$JAR" -d "$OUT/classes" \
-    $(find app/src/main/java -name '*.java' ! -name PhoneReader.java ! -name PdfText.java ! -name SignInService.java) \
-    "$OUT/stub/PhoneReader.java" "$OUT/stub/PdfText.java" "$OUT/stub/SignInService.java" "$OUT/gen/app/rasoi/R.java"
+    $(find app/src/main/java -name '*.java' ! -name PhoneReader.java ! -name PdfText.java ! -name SignInService.java ! -name Newer.java) \
+    "$OUT/stub/PhoneReader.java" "$OUT/stub/PdfText.java" "$OUT/stub/SignInService.java" "$OUT/stub/Newer.java" "$OUT/gen/app/rasoi/R.java"
 if javap -c -p $(find "$OUT/classes" -name '*.class') | grep -q invokedynamic; then
     echo "A lambda or method reference slipped in; use an anonymous class." >&2; exit 1
 fi
