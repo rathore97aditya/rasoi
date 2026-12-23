@@ -25,6 +25,7 @@ import app.rasoi.core.Dates;
 import app.rasoi.core.Demo;
 import app.rasoi.core.Household;
 import app.rasoi.core.NextMeal;
+import app.rasoi.core.MoreRecipes;
 import app.rasoi.core.Seed;
 import app.rasoi.core.Store;
 import app.rasoi.core.SyncClient;
@@ -416,6 +417,7 @@ public class MainActivity extends Activity {
             try {
                 store.load(Files.read(file));
                 Seed.addSides(store);
+                MoreRecipes.add(store);
                 save();
                 return;
             } catch (Exception e) {
@@ -430,6 +432,7 @@ public class MainActivity extends Activity {
         }
         try {
             Seed.apply(store);
+            MoreRecipes.add(store);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }

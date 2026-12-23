@@ -69,7 +69,7 @@ public final class Household {
             return ROUGH;
         }
         return n.matches(".*\\b(dal|daal|sambar|rajma|chole|chana|kadhi|sabzi|sabji|curry|gobi|bhindi|paneer|bhurji|"
-                + "khichdi|rice|pulao|biryani|bharta|aloo|matar|korma|kofta|saag|palak)\\b.*") ? KATORI : ROUGH;
+                + "khichdi|rice|pulao|biryani|bharta|aloo|matar|korma|kofta|saag|palak|yakhni|keema|chawal)\\b.*") ? KATORI : ROUGH;
     }
 
     /**

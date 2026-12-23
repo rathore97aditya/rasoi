@@ -1451,6 +1451,7 @@ public class CoreTest {
         check(GroceryPlanner.category("coconut milk").equals(GroceryPlanner.CATEGORIES[6]), "cat coconut milk");
         buying();
         changelog();
+        moreRecipes();
         cooking();
         updates();
         suggestions();
@@ -1468,4 +1469,45 @@ public class CoreTest {
         covers();
         System.out.println("CoreTest: " + checks + " checks passed");
     }
+    private static void moreRecipes() throws Exception {
+        Store store = new Store();
+        Seed.apply(store);
+        int before = store.recipes().size();
+        Recipe mine = new Recipe();
+        mine.name = "bhindi ";
+        mine.meals = "L";
+        store.saveRecipe(mine);
+        MoreRecipes.add(store);
+        int after = store.recipes().size();
+        check(after == before + 57, "56 new dishes and your own bhindi: " + (after - before));
+        java.util.Set<String> names = new java.util.HashSet<String>();
+        for (Recipe r : store.recipes()) {
+            check(names.add(r.name.trim().toLowerCase()), "no dish twice: " + r.name);
+            if (!r.id.startsWith("seed-x-")) continue;
+            check(!r.meals.isEmpty() && r.ingredients.size() > 1 && !r.method.isEmpty(), "filled in: " + r.name);
+            check(Nutrition.serving(r).known() && Nutrition.serving(r).energy() < 1000, "sane estimate: " + r.name);
+        }
+        java.util.List<String> offered = new java.util.ArrayList<String>();
+        for (Suggester.Pick pick : Suggester.options(store, "2026-12-24", "L", "2026-12-23", 200, 1)) {
+            offered.add(pick.main.name);
+            if (pick.main.name.equals("Paneer tikka salad")) check(pick.side == null, "no roti with a salad");
+        }
+        check(offered.contains("Soya keema sabzi"), "soya keema is vegetarian, so it is suggested");
+        Recipe toast = store.recipe("seed-x-avocado-toast");
+        toast.method = "Ours.";
+        store.saveRecipe(toast);
+        store.delete("seed-x-momos");
+        MoreRecipes.add(store);
+        check(store.recipe("seed-x-avocado-toast").method.equals("Ours."), "an edit is kept");
+        check(store.recipe("seed-x-momos") == null, "a deleted dish stays deleted");
+        // A phone that has not edited it yet takes the edit, not the other way round.
+        Store other = new Store();
+        Seed.apply(other);
+        MoreRecipes.add(other);
+        other.merge(store.toArray());
+        check(other.recipe("seed-x-avocado-toast").method.equals("Ours."), "the edit reaches the other phone");
+        check(other.recipe("seed-x-momos") == null, "and so does the delete");
+        check(Staples.basic("turmeric powder") && !Staples.basic("chia seed"), "chia seeds are bought");
+    }
+
 }

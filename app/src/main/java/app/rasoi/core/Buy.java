@@ -9,12 +9,12 @@ public final class Buy {
 
     /** Grams (or ml) in one of {@code unit}, or 0 when we cannot say. */
     static double grams(String name, String unit) {
-        if (unit.equals("bunch")) return has(name, "coriander", "mint", "methi", "spinach", "palak") ? 100 : 0;
+        if (unit.equals("bunch")) return has(name, "coriander", "mint", "methi", "spinach", "palak", "basil") ? 100 : 0;
         return Estimates.grams(name, unit);
     }
 
     private static boolean leafy(String n) {
-        return has(n, "coriander", "mint", "methi", "spinach", "palak", "curry leaf", "curry leaves",
+        return has(n, "coriander", "mint", "methi", "spinach", "palak", "basil", "curry leaf", "curry leaves",
                 "spring onion", "dill") && !has(n, "powder", "seed", "dana", "kasuri", "kasoori", "chutney");
     }
 

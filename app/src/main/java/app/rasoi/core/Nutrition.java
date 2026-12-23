@@ -86,6 +86,21 @@ public final class Nutrition {
         {"chili powder", 318, 12.01, 56.63, 17.27, 27.2, 0, 7, 0},
         {"coriander seed", 298, 12.37, 54.99, 17.77, 41.9, 0, 6, 0},
         {"poha", 365, 7.13, 80, 0.66, 1.3, 80, 5, 0},
+        {"avocado", 160, 2, 8.53, 14.66, 6.7, 150, 0, 150},
+        {"chia seeds", 486, 16.54, 42.12, 30.74, 34.4, 0, 12, 0},
+        {"protein powder", 352, 78.13, 6.25, 1.56, 3.1, 0, 7, 0},
+        {"cocoa powder", 228, 19.6, 57.9, 13.7, 37, 86, 5.4, 0},
+        {"peanut butter", 598, 22.21, 22.31, 51.36, 5, 258, 16, 0},
+        {"quinoa", 368, 14.12, 64.16, 6.07, 7, 170, 0, 0},
+        {"tahini", 595, 17, 21.19, 53.76, 9.3, 0, 15, 0},
+        {"tortilla", 306, 8.2, 49.4, 8, 3.5, 0, 0, 45},
+        {"bun", 279, 9.77, 50.12, 3.91, 1.8, 0, 0, 50},
+        {"soy sauce", 53, 8.14, 4.93, 0.57, 0.8, 0, 16, 0},
+        {"ketchup", 101, 1.04, 27.4, 0.1, 0.3, 0, 17, 0},
+        {"mayonnaise", 680, 0.96, 0.57, 74.85, 0, 0, 14, 0},
+        {"lettuce", 15, 1.36, 2.87, 0.15, 1.3, 40, 0, 300},
+        {"cornflour", 381, 0.26, 91.27, 0.05, 0.9, 128, 8, 0},
+        {"dried peas", 352, 23.82, 63.74, 1.16, 25.5, 200, 12, 0},
     };
 
     /** How else an ingredient is written, then the table's name for it. */
@@ -114,15 +129,19 @@ public final class Nutrition {
         {"badam", "almonds"}, {"jaggery", "sugar"}, {"gud", "sugar"}, {"cooking oil", "oil"}, {"mango", "mango"},
         {"grape", "grapes"}, {"soya chunk", "soya chunks"}, {"soy chunk", "soya chunks"}, {"macaroni", "pasta"},
         {"spaghetti", "pasta"}, {"nimbu", "lemon"}, {"lemon juice", "lemon"}, {"cheese slice", "cheese"},
+        {"vermicelli", "pasta"}, {"noodles", "pasta"}, {"lasagna sheets", "pasta"}, {"burger bun", "bun"},
+        {"sub roll", "bun"}, {"white peas", "dried peas"}, {"corn flour", "cornflour"}, {"custard powder", "cornflour"}, {"chaat masala", "coriander seed"},
     };
 
     /** In the pot but too little, or nothing, to count. */
     private static final String[] NOTHING = {"salt", "black salt", "water", "curry leaf", "curry leaves",
-            "bay leaf", "hing", "asafoetida", "mint", "pudina"};
+            "bay leaf", "hing", "asafoetida", "mint", "pudina", "basil", "black pepper", "chilli flakes", "oregano",
+            "mixed herbs", "vinegar", "fruit salt", "kasuri methi", "cardamom", "clove", "cinnamon", "ajwain",
+            "fennel seeds", "dried ginger powder", "chilli sauce"};
 
     /** Named like something in the table but quite different. */
-    private static final String[] UNKNOWN = {"coconut milk", "coconut oil milk", "peanut butter", "almond milk",
-            "soy milk", "soya milk", "condensed milk", "milk powder", "rice flour", "corn flour", "cornflour"};
+    private static final String[] UNKNOWN = {"coconut milk", "coconut oil milk", "almond milk",
+            "soy milk", "soya milk", "condensed milk", "milk powder", "rice flour"};
 
     private static final Map<String, String> ALIASES = new HashMap<String, String>();
     private static final Map<String, Object[]> FOODS = new HashMap<String, Object[]>();
@@ -247,6 +266,14 @@ public final class Nutrition {
                 double g = i.unit.equals("kg") ? i.qty * 1000 : i.qty;
                 count(r, FOODS.get("rice"), g * 0.29);
                 count(r, FOODS.get("urad dal"), g * 0.10);
+                r.counted++;
+                continue;
+            }
+            if (name.endsWith("chaap") && (i.unit.equals("g") || i.unit.equals("kg"))) {
+                // Chaap sticks are soya and maida dough: about a fifth of the weight each, dry.
+                double g = i.unit.equals("kg") ? i.qty * 1000 : i.qty;
+                count(r, FOODS.get("soya chunks"), g * 0.2);
+                count(r, FOODS.get("maida"), g * 0.2);
                 r.counted++;
                 continue;
             }

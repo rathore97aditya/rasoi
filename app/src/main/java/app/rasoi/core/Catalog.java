@@ -25,7 +25,7 @@ public final class Catalog {
             {"raw banana", "kacha kela"}, {"raw mango", "kairi"}, {"lettuce"}, {"broccoli"}, {"zucchini"},
             {"amla", "gooseberry"}, {"guava", "amrood"}, {"pear", "nashpati"}, {"kiwi"}, {"pineapple", "ananas"},
             {"muskmelon", "kharbooja"}, {"litchi", "lychee"}, {"chikoo", "sapota"}, {"strawberry", "strawberries"},
-            {"avocado"}, {"sweet lime", "mosambi", "mausambi"}, {"coconut", "nariyal"}};
+            {"avocado"}, {"moong sprouts", "sprouts"}, {"sweet lime", "mosambi", "mausambi"}, {"coconut", "nariyal"}, {"dragon fruit", "dragonfruit"}, {"basil"}};
 
     private static final String[][] DAIRY = {
             {"milk", "amul gold", "amul taaza", "full cream milk", "buffalo milk", "cow milk", "double toned milk"},
@@ -42,7 +42,9 @@ public final class Catalog {
             {"whole moong", "green moong", "sabut moong"}, {"kala chana", "black chana"}, {"chickpeas"}, {"rajma"},
             {"lobia", "cowpeas", "black eyed beans"}, {"soya chunks", "soya bari", "nutrela"},
             {"vermicelli", "sevai", "seviyan"}, {"pasta", "macaroni", "penne", "fusilli", "spaghetti"},
-            {"noodles", "maggi"}, {"muesli", "cornflakes", "corn flakes"}, {"sattu"}, {"ragi"}, {"jowar"}, {"bajra"}};
+            {"noodles", "maggi"}, {"white peas", "dried peas", "safed matar"}, {"soya chaap", "soy chaap"},
+            {"burger bun", "burger buns"}, {"sub roll", "sub rolls", "hot dog buns"}, {"tortilla", "tortillas"},
+            {"lasagna sheets"}, {"muesli", "cornflakes", "corn flakes"}, {"sattu"}, {"ragi"}, {"jowar"}, {"bajra"}};
 
     private static final String[][] BASICS = {
             {"salt", "tata salt"}, {"rock salt", "sendha namak"}, {"black salt", "kala namak"}, {"sugar"},
@@ -57,7 +59,8 @@ public final class Catalog {
             {"ketchup", "tomato ketchup", "tomato sauce"}, {"soy sauce", "soya sauce"}, {"chilli sauce"},
             {"chutney", "schezwan chutney", "coconut chutney"}, {"pickle", "achaar", "achar"}, {"jam"},
             {"peanut butter"}, {"mayonnaise", "mayo"}, {"baking soda"}, {"baking powder"}, {"yeast"},
-            {"cocoa powder"}, {"custard powder"}};
+            {"cocoa powder"}, {"custard powder"}, {"chilli flakes", "red chilli flakes"}, {"oregano"},
+            {"mixed herbs"}, {"fruit salt", "eno"}, {"dried ginger powder", "saunth"}};
 
     private static final String[][] SNACKS = {
             {"tea", "chai patti", "tea leaves", "green tea", "red label", "tata tea"},
@@ -70,7 +73,7 @@ public final class Catalog {
             {"walnuts", "akhrot"}, {"pistachios", "pista"}, {"makhana", "fox nuts"}, {"peanuts"}, {"papad"},
             {"popcorn"}, {"momos"}, {"frozen peas"}, {"french fries"}, {"veggie fingers"}, {"burger patty"},
             {"cheese bites"}, {"spring roll", "spring rolls"}, {"kebab", "seekh kebab"}, {"parota", "paratha"},
-            {"soup"}, {"jalapenos", "jalapeno"}};
+            {"soup"}, {"jalapenos", "jalapeno"}, {"chia seeds", "chia"}, {"chia seed"}, {"protein powder", "whey", "whey protein"}};
 
     private static final String[][] HOUSEHOLD = {
             {"dishwash", "vim", "dishwash bar", "dishwash liquid"}, {"detergent", "surf excel", "ariel", "tide",

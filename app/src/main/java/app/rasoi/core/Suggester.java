@@ -24,9 +24,12 @@ public final class Suggester {
 
     /** The home kitchen is vegetarian and egg-free, so these are never suggested. */
     private static final Pattern NOT_VEG = Pattern.compile(
-            "(?i)\\b(eggs?|omelet(te)?|chicken|mutton|lamb|pork|beef|bacon|ham|meat|keema|fish|prawns?|shrimp|crab|seafood)\\b");
+            "(?i)\\b(eggs?|omelet(te)?|chicken|mutton|lamb|pork|beef|bacon|ham|meat|(?<!soya |soy |veg |paneer )keema|fish|prawns?|shrimp|crab|seafood)\\b");
     private static final Pattern GRAIN = Pattern.compile(
-            "(?i)\\b(rice|atta|flour|maida|poha|rava|sooji|bread|pav|batter|oats?|pasta|noodles?|quinoa|sevai|roti)\\b");
+            "(?i)\\b(rice|atta|flour|maida|poha|rava|sooji|bread|pav|batter|oats?|pasta|noodles?|quinoa|sevai|vermicelli|roti|tortilla)\\b");
+    /** A meal on their own, so no roti or rice goes with them. */
+    private static final Pattern COMPLETE = Pattern.compile(
+            "(?i)\\b(salad|soup|chaat|bowl|sandwich|wrap|burger|sub|quesadilla|momos|pudding|lasagna)\\b");
     private static final Pattern LEGUME = Pattern.compile("(?i)\\b(dal|rajma|chana|chole|chickpeas?|kadhi|sambar)\\b");
 
     public static final class Pick {
@@ -242,7 +245,7 @@ public final class Suggester {
             p.date = date;
             p.meal = meal;
             p.main = r;
-            if (!meal.equals("B") && !hasGrain(r)) p.side = sideFor(r, date, meal);
+            if (!meal.equals("B") && !hasGrain(r) && !COMPLETE.matcher(r.name).find()) p.side = sideFor(r, date, meal);
             coverage(r, 2.0 / r.servings, p.missing);
             if (p.side != null) coverage(p.side, 2.0 / p.side.servings, p.missing);
             out.add(p);
