@@ -20,6 +20,7 @@ import app.rasoi.core.NextMeal;
 import app.rasoi.core.PlanEntry;
 import app.rasoi.core.Recipe;
 import app.rasoi.core.Seed;
+import app.rasoi.core.Soak;
 import app.rasoi.core.Suggester;
 import app.rasoi.core.Videos;
 import java.util.ArrayList;
@@ -201,6 +202,7 @@ final class WeekScreen {
             });
         }
         card.addView(head, Ui.match());
+        soak(card, date);
 
         if (date.equals(app.focusDate)) {
             nextMealFirst(card, date, plan);
@@ -237,6 +239,20 @@ final class WeekScreen {
             card.addView(fit, spaced(12));
         }
         return card;
+    }
+
+    /** What to put in water this evening, for a meal in the next day or two. */
+    private void soak(LinearLayout card, String date) {
+        if (date.compareTo(Dates.today()) < 0) return;
+        List<Soak.Need> needs = Soak.on(app.store, date);
+        if (needs.isEmpty()) return;
+        LinearLayout note = ui.column();
+        note.setBackground(ui.fill(Ui.TINT, 14));
+        note.setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8));
+        note.addView(ui.medium((date.equals(Dates.today()) ? "Tonight: soak " : "That evening: soak ")
+                + Soak.list(needs), 14, Ui.ON_TINT));
+        note.addView(ui.text(Soak.detail(needs), 13, Ui.ON_TINT));
+        card.addView(note, spaced(8));
     }
 
     /** Only the next meal is unfolded; the day's other meals wait in one line each. */

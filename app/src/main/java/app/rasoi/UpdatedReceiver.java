@@ -10,6 +10,8 @@ public class UpdatedReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) return;
+        // Updating forgets the alarm.
+        Reminders.schedule(context);
         Toast.makeText(context, "Rasoi is updated. Open it again.", Toast.LENGTH_LONG).show();
     }
 }

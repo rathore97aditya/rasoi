@@ -61,6 +61,10 @@ final class SyncScreen {
         }
 
         household(page);
+        page.addView(ui.option("Soak reminders", demo ? "At 9:00 pm the evening before" : Reminders.status(app),
+                new View.OnClickListener() {
+                    public void onClick(View v) { Reminders.settings(app); }
+                }));
         page.addView(ui.option("Zepto", !demo && ZeptoScreen.connected(app)
                 ? "Connected on this device. See past orders" : "Bring past orders into At home",
                 new View.OnClickListener() {

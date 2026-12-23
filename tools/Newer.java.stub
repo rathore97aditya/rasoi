@@ -1,0 +1,15 @@
+package app.rasoi;
+
+import android.app.PendingIntent;
+import android.content.Context;
+
+/** Stand-in for the hand build. */
+final class Newer {
+    private Newer() { }
+
+    static void notify(Context c, int id, String title, String text, PendingIntent open) { }
+
+    static boolean canNotify(Context c) {
+        return false;
+    }
+}
