@@ -28,11 +28,11 @@ import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 
 /**
- * The pictures of the built-in dishes, kept with our releases so that phones download each one once.
+ * The pictures of the built-in dishes, kept on the repository's "photos" branch, apart from the app,
+ * so that phones download each one once.
  * Fetches from Wikimedia Commons only what the list does not have yet, names each file by its content,
  * and rewrites the list the app ships with: key, file, name, credit, page.
- * A published release cannot be added to, so each batch of new pictures goes in a release of its own.
- * Run by the Photos workflow: java FetchPhotos app/src/main/assets/photos.tsv out tag [already-fetched]
+ * Run by the Photos workflow: java FetchPhotos app/src/main/assets/photos.tsv out [already-fetched]
  */
 public class FetchPhotos {
     public static void main(String[] args) throws Exception {
@@ -44,10 +44,9 @@ public class FetchPhotos {
                 have.put(line.substring(0, line.indexOf('\t')), line);
             }
         }
-        String tag = args[2];
         Map<String, String[]> ready = new HashMap<String, String[]>();
-        if (args.length > 3 && new File(args[3], "credits.tsv").exists()) {
-            for (String line : Files.readAllLines(new File(args[3], "credits.tsv").toPath(), StandardCharsets.UTF_8)) {
+        if (args.length > 2 && new File(args[2], "credits.tsv").exists()) {
+            for (String line : Files.readAllLines(new File(args[2], "credits.tsv").toPath(), StandardCharsets.UTF_8)) {
                 String[] p = line.split("\t");
                 ready.put(p[0], p);
             }
@@ -67,8 +66,8 @@ public class FetchPhotos {
             }
             try {
                 if (ready.containsKey(key)) {
-                    File file = new File(args[3], key + ".jpg");
-                    lines.put(key, entry(ready.get(key), Files.readAllBytes(file.toPath()), out, tag));
+                    File file = new File(args[2], key + ".jpg");
+                    lines.put(key, entry(ready.get(key), Files.readAllBytes(file.toPath()), out));
                     continue;
                 }
                 File fetched = new File(out, key + ".jpg");
@@ -76,7 +75,7 @@ public class FetchPhotos {
                 if (line == null) {
                     missed.add(r.name);
                 } else {
-                    lines.put(key, entry(line.split("\t"), Files.readAllBytes(fetched.toPath()), out, tag));
+                    lines.put(key, entry(line.split("\t"), Files.readAllBytes(fetched.toPath()), out));
                     fetched.delete();
                 }
             } catch (Exception e) {
@@ -89,13 +88,13 @@ public class FetchPhotos {
     }
 
     /** Writes the picture under a name made from its content, and returns its line of the list. */
-    static String entry(String[] p, byte[] picture, File out, String tag) throws Exception {
+    static String entry(String[] p, byte[] picture, File out) throws Exception {
         StringBuilder name = new StringBuilder();
         byte[] sum = MessageDigest.getInstance("SHA-256").digest(picture);
         for (int i = 0; i < 8; i++) name.append(String.format("%02x", sum[i] & 0xff));
         name.append(".jpg");
         Files.write(new File(out, name.toString()).toPath(), picture);
-        return p[0] + "\t" + tag + "/" + name + "\t" + p[1] + "\t" + p[2] + "\t" + p[3];
+        return p[0] + "\t" + name + "\t" + p[1] + "\t" + p[2] + "\t" + p[3];
     }
 
     /** "key, name, credit, page" separated by tabs, or null if there is no picture we can credit. */

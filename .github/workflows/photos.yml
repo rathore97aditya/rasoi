@@ -1,6 +1,6 @@
 name: Photos
 
-# Keeps the built-in dishes' pictures in the "photos" release, apart from the app, and writes the
+# Keeps the built-in dishes' pictures on the "photos" branch, apart from the app, and writes the
 # list the app ships with. Uses only this repository's own token.
 on:
   push:
@@ -25,21 +25,27 @@ jobs:
           echo "3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  $RUNNER_TEMP/json.jar" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/classes" "$RUNNER_TEMP/pack"
           javac -d "$RUNNER_TEMP/classes" -cp "$RUNNER_TEMP/json.jar" app/src/main/java/app/rasoi/core/*.java tools/FetchPhotos.java
-          tag="photos-$(date -u +%Y%m%d-%H%M)"
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-          java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" FetchPhotos app/src/main/assets/photos.tsv "$RUNNER_TEMP/pack" "$tag" app/src/main/assets/photos
+          java -cp "$RUNNER_TEMP/classes:$RUNNER_TEMP/json.jar" FetchPhotos app/src/main/assets/photos.tsv "$RUNNER_TEMP/pack" app/src/main/assets/photos
           ls "$RUNNER_TEMP/pack" | wc -l; du -sh "$RUNNER_TEMP/pack"; du -cb "$RUNNER_TEMP"/pack/*.jpg | tail -1
-      - name: Put new pictures in a release of their own
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Add new pictures to the photos branch
         run: |
           if ! ls "$RUNNER_TEMP"/pack/*.jpg >/dev/null 2>&1; then echo "Nothing new"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q origin photos; then
+            git worktree add -q "$RUNNER_TEMP/photos" FETCH_HEAD
+          else
+            git worktree add -q --detach "$RUNNER_TEMP/photos"
+            git -C "$RUNNER_TEMP/photos" checkout -q --orphan photos
+            git -C "$RUNNER_TEMP/photos" rm -rqf .
+          fi
+          cp "$RUNNER_TEMP"/pack/*.jpg "$RUNNER_TEMP/photos/"
           (echo "Pictures of built-in dishes, from Wikimedia Commons, resized. Each under its author's licence."
            echo
-           awk -F'\t' -v tag="$TAG/" 'index($2, tag) == 1 {print "- " $3 ": " $4 " " $5}' app/src/main/assets/photos.tsv) > "$RUNNER_TEMP/notes.md"
-          # Files go up with the release itself: a published release cannot be added to.
-          gh release create "$TAG" "$RUNNER_TEMP"/pack/*.jpg --title "Recipe photos" \
-            --notes-file "$RUNNER_TEMP/notes.md" --prerelease --latest=false
+           awk -F'\t' '{print "- " $2 " (" $3 "): " $4 " " $5}' app/src/main/assets/photos.tsv) > "$RUNNER_TEMP/photos/CREDITS.md"
+          git -C "$RUNNER_TEMP/photos" add -A
+          git -C "$RUNNER_TEMP/photos" commit -qm "Pictures of built-in dishes"
+          git -C "$RUNNER_TEMP/photos" push -q origin HEAD:refs/heads/photos
       - name: Keep the list on this branch
         run: |
           git config user.name "github-actions[bot]"
