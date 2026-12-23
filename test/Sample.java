@@ -28,6 +28,7 @@ public class Sample {
                 next++;
             }
         }
+        plan(store, Dates.plusDays(today, 1), "L", "seed-rajma");
         Shopping.addToPantry(store, IngredientParser.parseAll("2 kg atta\n1 kg onion\n500 g paneer"));
         store.saveExtra(null, IngredientParser.parse("2 l milk"), false);
         // Made-up names, one smaller portion, and a dinner only one of them eats at home.
