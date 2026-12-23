@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
     boolean editSync;
 
     private int tab;
-    private ScrollView scroll;
+    ScrollView scroll;
     /** Where the screen scrolls, above the tabs; the Undo bar sits at its foot. */
     private FrameLayout middle;
     private View undoBar;
