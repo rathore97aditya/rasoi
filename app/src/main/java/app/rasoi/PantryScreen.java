@@ -18,6 +18,7 @@ import app.rasoi.core.Names;
 import app.rasoi.core.Packs;
 import app.rasoi.core.Shopping;
 import app.rasoi.core.Units;
+import app.rasoi.core.UseSoon;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -32,6 +33,7 @@ final class PantryScreen {
     }
 
     void draw(LinearLayout page) {
+        useSoon(page);
         justTicked(page);
         List<Item> have = new ArrayList<Item>(), gone = new ArrayList<Item>();
         final List<Item> always = new ArrayList<Item>();
@@ -61,6 +63,57 @@ final class PantryScreen {
             ((LinearLayout) ((LinearLayout) row).getChildAt(0)).addView(oneLine(names.toString()));
             page.addView(row);
         }
+    }
+
+    /** Fresh things that have been here a while, and dishes that would use them. Often not there at all. */
+    private void useSoon(LinearLayout page) {
+        List<UseSoon.Flag> flags = UseSoon.flagged(app.store, System.currentTimeMillis());
+        if (flags.isEmpty()) return;
+        LinearLayout card = ui.section("Use soon");
+        int shown = Math.min(3, flags.size());
+        for (int n = 0; n < shown; n++) {
+            final UseSoon.Flag f = flags.get(n);
+            card.addView(soonRow(f.item.ingredient.name, f.age() + (f.tooOld() ? ", check it is still good" : ""),
+                    new View.OnClickListener() {
+                        public void onClick(View v) { edit(f.item); }
+                    }));
+        }
+        if (flags.size() > shown) {
+            card.addView(ui.text("and " + (flags.size() - shown) + " more", 12, Ui.MUTED));
+        }
+        List<UseSoon.Idea> ideas = UseSoon.recipes(app.store, flags, 3);
+        if (!ideas.isEmpty()) {
+            TextView label = ui.medium("Dishes that use them", 13, Ui.PRIMARY);
+            label.setPadding(0, ui.dp(8), 0, ui.dp(2));
+            card.addView(label);
+        }
+        for (final UseSoon.Idea idea : ideas) {
+            card.addView(soonRow(idea.recipe.name, "uses " + TextUtils.join(", ", idea.uses),
+                    new View.OnClickListener() {
+                        public void onClick(View v) { new RecipeScreen(app).view(idea.recipe.id); }
+                    }));
+        }
+        TextView note = ui.text("Days are estimates from when it was added. Look and smell before you cook.",
+                11, Ui.MUTED);
+        note.setPadding(0, ui.dp(6), 0, 0);
+        card.addView(note);
+        card.setTag("t-soon");
+        page.addView(card);
+    }
+
+    private View soonRow(String name, String detail, View.OnClickListener click) {
+        LinearLayout row = ui.row();
+        row.setMinimumHeight(ui.dp(48));
+        row.setBackground(ui.pressable(ui.fill(Ui.CARD, 12), 12));
+        row.addView(app.images.tile(name, 10), new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
+        LinearLayout words = ui.column();
+        words.setPadding(ui.dp(12), ui.dp(4), ui.dp(8), ui.dp(4));
+        words.addView(ui.text(name, 15, Ui.TEXT));
+        words.addView(ui.text(detail, 12, Ui.MUTED));
+        row.addView(words, Ui.weight());
+        row.setFocusable(true);
+        row.setOnClickListener(click);
+        return row;
     }
 
     private TextView oneLine(String s) {

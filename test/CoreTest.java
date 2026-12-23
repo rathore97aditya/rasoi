@@ -720,6 +720,79 @@ public class CoreTest {
         s.merge(all);
     }
 
+    /** Puts a record's date that many days before now, keeping entries counted against it. */
+    static void backdate(Store s, String id, long now, double days) throws Exception {
+        org.json.JSONArray all = s.toArray();
+        long was = 0, at = now - (long) (days * 24 * 60 * 60 * 1000);
+        for (int i = 0; i < all.length(); i++) {
+            if (all.getJSONObject(i).getString("id").equals(id)) was = all.getJSONObject(i).getLong("updatedAt");
+        }
+        s.load(new org.json.JSONObject().put("records", new org.json.JSONArray(all.toString()
+                .replace("\"updatedAt\":" + was + ",", "\"updatedAt\":" + at + ",")
+                .replace("\"updatedAt\":" + was + "}", "\"updatedAt\":" + at + "}")
+                .replace("\"stamp\":" + was + ",", "\"stamp\":" + at + ",")
+                .replace("\"stamp\":" + was + "}", "\"stamp\":" + at + "}"))).toString());
+    }
+
+    static String soon(Store s, long now) {
+        StringBuilder out = new StringBuilder();
+        for (UseSoon.Flag f : UseSoon.flagged(s, now)) {
+            out.append(f.item.ingredient.name).append(' ').append(f.days).append(f.tooOld() ? "! " : " ");
+        }
+        return out.toString().trim();
+    }
+
+    static void useSoon() throws Exception {
+        check(UseSoon.keepDays("palak") == 3 && UseSoon.keepDays("Coriander leaves") == 3, "leaves");
+        check(UseSoon.keepDays("paneer") == 4 && UseSoon.keepDays("toned milk") == 4, "dairy");
+        check(UseSoon.keepDays("tomatoes") == 6 && UseSoon.keepDays("capsicum") == 6, "vegetables");
+        for (String keeps : new String[] {"onion", "potatoes", "garlic", "ghee", "cheese", "butter", "rice",
+                "coriander powder", "tomato ketchup", "frozen peas", "peanut butter", "condensed milk"}) {
+            check(UseSoon.keepDays(keeps) == 0, keeps + " keeps");
+        }
+        check(UseSoon.keepDays("spring onion") == 3 && UseSoon.keepDays("carrot") > 6, "longest name wins");
+
+        long now = System.currentTimeMillis();
+        Store s = new Store();
+        Seed.apply(s);
+        double[] days = {5.5, 7.2, 40, 2, 10};
+        String[] have = {"200 g paneer", "4 tomato", "2 kg onion", "250 g spinach", "coriander"};
+        for (int i = 0; i < have.length; i++) {
+            Ingredient in = IngredientParser.parse(have[i]);
+            s.savePantry("p" + i, i == 4 ? new Ingredient("coriander", 0, "") : in);
+            backdate(s, "p" + i, now, days[i]);
+        }
+        check(soon(s, now).equals("paneer 5 tomato 7") || soon(s, now).equals("tomato 7 paneer 5"), soon(s, now));
+        check(UseSoon.flagged(s, now).get(0).age().startsWith("about "), "said as an estimate");
+
+        // recipes: both beats one, never egg, at most three
+        recipeOf(s, "2 eggs\n100 g paneer\n2 tomato");
+        List<UseSoon.Idea> ideas = UseSoon.recipes(s, UseSoon.flagged(s, now), 3);
+        check(ideas.size() == 3 && ideas.get(0).recipe.id.equals("seed-bhurji"), "bhurji uses both");
+        check(ideas.get(0).uses.equals(Arrays.asList("paneer", "tomato")), "uses " + ideas.get(0).uses);
+        for (UseSoon.Idea i : UseSoon.recipes(s, UseSoon.flagged(s, now), 99)) {
+            check(!i.recipe.ingredients.get(0).name.startsWith("egg"), "no egg dish");
+        }
+
+        // more bought today: old tomatoes are still there until as many as were old are used
+        Shopping.addToPantry(s, IngredientParser.parseAll("6 tomato"));
+        check(soon(s, now).contains("tomato 7"), "some are old " + soon(s, now));
+        Shopping.adjust(s, stock(s, "tomato"), -4);
+        check(!soon(s, now).contains("tomato"), "only new ones left " + soon(s, now));
+
+        // "+" to put a count right does not make old food fresh; "−" to zero clears it
+        Shopping.adjust(s, stock(s, "paneer"), 50);
+        check(soon(s, now).equals("paneer 5"), "still old " + soon(s, now));
+        Shopping.adjust(s, stock(s, "paneer"), -250);
+        check(soon(s, now).isEmpty() && UseSoon.recipes(s, UseSoon.flagged(s, now), 3).isEmpty(), "used up");
+
+        // far too old: say so, and do not cook it
+        s.savePantry("curd", IngredientParser.parse("400 g curd"));
+        backdate(s, "curd", now, 20);
+        check(soon(s, now).equals("curd 20!"), soon(s, now));
+        check(UseSoon.recipes(s, UseSoon.flagged(s, now), 3).isEmpty(), "nothing from old curd");
+    }
+
     static void basket() throws Exception {
         String week = "2026-12-21";
         Store s = new Store();
@@ -1320,6 +1393,7 @@ public class CoreTest {
         suggestions();
         shopping();
         soaking();
+        useSoon();
         nutrition();
         shops();
         bill();
