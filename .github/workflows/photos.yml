@@ -1,12 +1,12 @@
 name: Photos
 
-# Fetches the built-in dishes' pictures as an artifact. Publishes nothing and needs no secrets.
+# Fetches the built-in dishes' pictures and commits them to this side branch. Needs no secrets.
 on:
   push:
     branches: ['claude/photos-**']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   photos:
@@ -25,7 +25,11 @@ jobs:
           javac -d classes -cp json.jar app/src/main/java/app/rasoi/core/*.java tools/FetchPhotos.java
           java -cp classes:json.jar FetchPhotos out
           ls out | wc -l; du -sh out
-      - uses: actions/upload-artifact@v4
-        with:
-          name: photos
-          path: out
+      - name: Commit the pictures to this branch
+        run: |
+          mkdir -p app/src/main/assets/photos && cp out/* app/src/main/assets/photos/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/photos
+          git commit -m "Pictures of the built-in dishes, from Wikimedia Commons"
+          git push origin HEAD:${{ github.ref_name }}
