@@ -357,7 +357,9 @@ public final class Nutrition {
     /** Whose figures {@link #usual} are: "Your usual portion, 2 katoris", or "One serving". */
     public static String portionName(Store store, Recipe recipe, String me) {
         if (named(store, me) == null) return "One serving";
-        return "Your usual portion, " + portionWords(Household.amount(store, me, recipe), recipe);
+        // A plate dish has no count to name.
+        return Household.unit(recipe) == Household.ROUGH ? "Your usual portion"
+                : "Your usual portion, " + portionWords(Household.amount(store, me, recipe), recipe);
     }
 
     /** The whole of it for a recipe: each of your usual portions, then one serving. */

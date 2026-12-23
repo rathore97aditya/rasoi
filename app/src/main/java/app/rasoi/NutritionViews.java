@@ -18,18 +18,20 @@ final class NutritionViews {
     static View strip(MainActivity app, Nutrition.Result result, int roomDp, View.OnClickListener open) {
         Ui ui = app.ui;
         float font = app.getResources().getConfiguration().fontScale;
-        boolean beside = roomDp >= 165 * font;
+        boolean beside = roomDp >= 154 * font;
         LinearLayout out = beside ? ui.row() : ui.column();
-        out.setPadding(ui.dp(2), ui.dp(6), ui.dp(2), 0);
+        out.setPadding(0, ui.dp(6), 0, 0);
         boolean known = result.known();
         long protein = Math.round(result.protein);
-        TextView chip = ui.medium("~" + protein + " g protein  ›", 12, Ui.ON_TINT);
+        TextView chip = ui.medium("~" + protein + "g protein ›", 12, Ui.ON_TINT);
+        chip.setTextSize(11.5f);
         chip.setSingleLine();
-        chip.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
+        chip.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
         chip.setBackground(ui.pressable(ui.fill(Ui.TINT, 8), 8));
         TextView energy = ui.text("~" + result.energy() + " kcal", 12, Ui.MUTED);
+        energy.setTextSize(11.5f);
         energy.setSingleLine();
-        energy.setPadding(beside ? ui.dp(8) : ui.dp(2), beside ? 0 : ui.dp(2), 0, 0);
+        energy.setPadding(beside ? ui.dp(6) : ui.dp(2), beside ? 0 : ui.dp(2), 0, 0);
         LinearLayout.LayoutParams own = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         out.addView(chip, own);

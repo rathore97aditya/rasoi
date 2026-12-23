@@ -67,22 +67,8 @@ texts() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
 recipes() { open 20; tapText "Recipes" || tapText "Recipes" || true; sleep 14; }
 open 20; sleep 8; shot w1-week
 recipes; shot r1-phone
-tap "nutrition, about" || true
-texts dialog; shot r2-dialog
-tapText "OK\"" || true
 tapText "Besan chilla\"" || true
 sleep 6; shot r3-sheet
-$adb shell input swipe 540 1900 540 900 500; sleep 3; shot r3-sheet-grid
-$adb shell wm size 904x2316; $adb shell wm density 420; sleep 15
-open 20; sleep 6; shot w4-week-cover
-recipes; shot r4-fold-cover
-tapText "Besan chilla\"" || true
-sleep 6; $adb shell input swipe 450 1800 450 900 500; sleep 3; shot r4-cover-grid
-$adb shell cmd uimode night yes; sleep 8; recipes; shot r5-dark
-$adb shell cmd uimode night no
-$adb shell wm size 1812x2176; $adb shell wm density 420; sleep 15
-open 20; sleep 6; shot w5-week-inner
-$adb shell wm size 2800x1752; $adb shell wm density 340; sleep 15; recipes; shot r6-tablet
 $adb logcat -d | grep -E "AndroidRuntime" | grep -E "E |FATAL" | head -20 || true
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt
