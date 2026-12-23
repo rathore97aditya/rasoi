@@ -1135,6 +1135,18 @@ public class CoreTest {
         check(Math.abs(Nutrition.portion(s, dish, "person:1", d).kcal - dal.kcal) < 0.01, "portion");
     }
 
+    static void shops() {
+        check(Shops.ALL[0].url("toor dal").equals("https://www.zepto.com/search?query=toor%20dal"), "zepto link");
+        check(Shops.ALL[1].url("paneer").equals("https://blinkit.com/s/?q=paneer"), "blinkit link");
+        check(Shops.ALL[2].url("a&b").equals("https://www.swiggy.com/instamart/search?custom_back=true&query=a%26b"),
+                "instamart link");
+        check(Shops.ALL[3].url(" green chilli ").equals("https://www.amazon.in/s?k=green%20chilli&i=nowstore"),
+                "amazon link");
+        check(Shops.picked("").size() == 4 && Shops.picked("nothing").size() == 4, "all until picked");
+        List<Shops.Shop> two = Shops.picked("amazon,zepto");
+        check(two.size() == 2 && two.get(0).id.equals("zepto") && two.get(1).id.equals("amazon"), "picked in order");
+    }
+
     public static void main(String[] args) throws Exception {
         household();
         units();
@@ -1237,6 +1249,7 @@ public class CoreTest {
         shopping();
         soaking();
         nutrition();
+        shops();
         gemini();
         invoices();
         pictures();
