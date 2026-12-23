@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
     boolean editSync;
 
     private int tab;
-    private ScrollView scroll;
+    ScrollView scroll;
     /** Where the screen scrolls, above the tabs; the Undo bar sits at its foot. */
     private FrameLayout middle;
     private View undoBar;
@@ -705,7 +705,8 @@ public class MainActivity extends Activity {
 
     private void fill() {
         onSyncStatus = null;
-        LinearLayout page = ui.column();
+        final long t0 = android.os.SystemClock.uptimeMillis();
+        final LinearLayout page = ui.column();
         // On a tablet the page keeps a comfortable width instead of running edge to edge.
         int across = getResources().getConfiguration().screenWidthDp - (rail() ? 88 : 0);
         int most = tab == 3 ? PANEL_DP : 1200;
@@ -722,6 +723,20 @@ public class MainActivity extends Activity {
         }
         scroll.removeAllViews();
         scroll.addView(page);
+        final long built = android.os.SystemClock.uptimeMillis() - t0;
+        final int shown = tab;
+        page.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            public boolean onPreDraw() {
+                page.getViewTreeObserver().removeOnPreDrawListener(this);
+                page.post(new Runnable() {
+                    public void run() {
+                        android.util.Log.i("RasoiTime", "tab " + shown + " built " + built + " drawn "
+                                + (android.os.SystemClock.uptimeMillis() - t0));
+                    }
+                });
+                return true;
+            }
+        });
     }
 
     // ---- small helpers ----

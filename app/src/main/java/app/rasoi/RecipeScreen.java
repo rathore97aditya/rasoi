@@ -12,6 +12,7 @@ import android.text.TextUtils;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -32,6 +33,10 @@ import java.util.Locale;
 final class RecipeScreen {
     private final MainActivity app;
     private final Ui ui;
+    /** The dishes that match, how many of them have a card so far, and the rows they sit in. */
+    private final List<Recipe> matching = new ArrayList<Recipe>();
+    private int built, columns;
+    private LinearLayout rows;
 
     RecipeScreen(MainActivity app) {
         this.app = app;
@@ -92,28 +97,79 @@ final class RecipeScreen {
         LinearLayout.LayoutParams rp = Ui.match();
         rp.setMargins(0, ui.dp(8), 0, 0);
         page.addView(results, rp);
+        buildAsScrolled(results);
         list(results, all);
     }
 
     private void list(LinearLayout results, List<Recipe> all) {
         results.removeAllViews();
+        matching.clear();
+        built = 0;
         String wanted = app.recipeSearch.trim().toLowerCase(Locale.US);
-        List<View> cells = new ArrayList<View>();
         for (Recipe r : all) {
             if (!app.recipeMeal.isEmpty() && !r.meals.contains(app.recipeMeal)) continue;
             StringBuilder words = new StringBuilder(r.name);
             for (Ingredient i : r.ingredients) words.append(' ').append(i.name);
             if (!words.toString().toLowerCase(Locale.US).contains(wanted)) continue;
-            cells.add(card(r));
+            matching.add(r);
         }
-        if (cells.isEmpty()) {
+        if (matching.isEmpty()) {
             TextView none = ui.text("No dish matches.", 15, Ui.MUTED);
             none.setGravity(Gravity.CENTER);
             none.setPadding(0, ui.dp(40), 0, 0);
             results.addView(none, Ui.match());
             return;
         }
-        results.addView(ui.grid(cells, app.columns(170)), Ui.match());
+        columns = app.columns(170);
+        rows = ui.column();
+        results.addView(rows, Ui.match());
+        // Only the cards that can be seen are made now. A card is at least 190dp tall, so this
+        // also reaches the place the list was scrolled to, which a redraw goes back to.
+        int screen = app.getResources().getDisplayMetrics().heightPixels;
+        addRows((app.scroll.getScrollY() + screen) / ui.dp(190) + 1);
+    }
+
+    private void addRows(int count) {
+        for (int i = 0; i < count && built < matching.size(); i++) {
+            List<View> cells = new ArrayList<View>();
+            while (cells.size() < columns && built < matching.size()) cells.add(card(matching.get(built++)));
+            // Each row is a grid of its own, so that a short last row keeps the card width.
+            rows.addView(ui.grid(cells, columns), Ui.match());
+        }
+    }
+
+    /** Makes the next cards whenever less than a screen of them is left below. */
+    private void buildAsScrolled(final LinearLayout results) {
+        final Runnable more = new Runnable() {
+            public void run() {
+                View page = app.scroll.getChildAt(0);
+                if (page == null || !results.isAttachedToWindow() || built >= matching.size()) return;
+                if (page.getHeight() - app.scroll.getScrollY() < 2 * app.scroll.getHeight()) addRows(2);
+            }
+        };
+        final ViewTreeObserver.OnScrollChangedListener scrolled = new ViewTreeObserver.OnScrollChangedListener() {
+            public void onScrollChanged() {
+                // Not while the screen is being drawn: rows are added right after.
+                results.removeCallbacks(more);
+                results.post(more);
+            }
+        };
+        results.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            public void onViewAttachedToWindow(View v) {
+                app.scroll.getViewTreeObserver().addOnScrollChangedListener(scrolled);
+            }
+
+            public void onViewDetachedFromWindow(View v) {
+                app.scroll.getViewTreeObserver().removeOnScrollChangedListener(scrolled);
+            }
+        });
+        // Also after each change of height: a tall screen may still have room, with nothing to scroll.
+        results.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                if (bottom - top != oldBottom - oldTop) results.post(more);
+            }
+        });
     }
 
     /** How wide the picture on a recipe card comes out, to know what fits on it. */
