@@ -911,7 +911,7 @@ final class WeekScreen {
 
     private void nutrition(PlanEntry entry, Recipe recipe) {
         int meal = java.util.Arrays.asList(MEALS).indexOf(entry.meal);
-        app.message(recipe.name, Nutrition.report(app.store, entry, recipe,
+        app.message(recipe.name + ", estimate", Nutrition.report(app.store, entry, recipe,
                 meal < 0 ? "the snacks" : MEAL_NAMES[meal].toLowerCase(Locale.US), app.me()));
     }
 

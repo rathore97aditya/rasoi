@@ -199,7 +199,7 @@ final class RecipeScreen {
         }
         Nutrition.Result nutrition = Nutrition.serving(r);
         if (nutrition.known()) {
-            sheet.body.addView(ui.heading("Nutrition per serving"));
+            sheet.body.addView(ui.heading("Nutrition per serving (estimate)"));
             LinearLayout box = ui.column();
             box.setBackground(ui.fill(Ui.CARD, 14));
             box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));

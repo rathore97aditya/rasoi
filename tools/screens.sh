@@ -67,14 +67,23 @@ texts() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
 open 25
 tapText "Sync" || true
 tapText "Home screen widget" || true
-texts pin; shot w1-ask
+shot w1-ask
 tapText "Add to home screen\"" || true
 $adb shell input keyevent KEYCODE_HOME; sleep 8
-texts home; shot w2-phone
-$adb shell wm size 1812x2176; $adb shell wm density 420; sleep 15; $adb shell input keyevent KEYCODE_HOME; sleep 6
-shot w3-fold
-$adb shell wm size 2800x1752; $adb shell wm density 340; sleep 15; $adb shell input keyevent KEYCODE_HOME; sleep 6
-shot w4-tablet
+texts phone; shot w2-phone
+# Another screen size is another home screen, so the widget is added again on each.
+place() {
+    $adb shell wm size $2; $adb shell wm density $3; sleep 20
+    open 20
+    tapText "Sync" || tapText "Sync" || true
+    tapText "Home screen widget" || true
+    texts "$1 ask"
+    tapText "Add to home screen\"" || true
+    $adb shell input keyevent KEYCODE_HOME; sleep 10
+    texts "$1"; shot $1
+}
+place w3-fold 1812x2176 420
+place w4-tablet 2800x1752 340
 $adb shell wm size 1080x2340; $adb shell wm density 440; sleep 15
 open 15
 tapText "Poha\"" || true

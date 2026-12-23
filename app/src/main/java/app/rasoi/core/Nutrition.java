@@ -164,10 +164,10 @@ public final class Nutrition {
             for (String s : other.left) if (!left.contains(s)) left.add(s);
         }
 
-        /** "460 kcal · protein 22 g · carbs 60 g · fat 12 g · fibre 15 g" */
+        /** "460 kcal" and, under it, "protein 22 g · carbs 60 g · fat 12 g · fibre 15 g" */
         public String say() {
             long energy = kcal < 100 ? Math.round(kcal / 5) * 5 : Math.round(kcal / 10) * 10;
-            return energy + " kcal  ·  protein " + Math.round(protein) + " g  ·  carbs " + Math.round(carbs)
+            return energy + " kcal\nprotein " + Math.round(protein) + " g  ·  carbs " + Math.round(carbs)
                     + " g  ·  fat " + Math.round(fat) + " g  ·  fibre " + Math.round(fibre) + " g";
         }
     }
@@ -293,9 +293,12 @@ public final class Nutrition {
                 if (!eaters.isEmpty() && !eaters.equals(p.id)) continue;
                 double plate = Household.plate(store, dish, p.id, recipe);
                 if (out.length() > 0) out.append("\n\n");
-                out.append(p.id.equals(me) ? "You" : p.name).append(", ").append(Household.say(plate, recipe));
-                String unit = Household.unitWord(plate, recipe);
-                if (!unit.isEmpty()) out.append(' ').append(unit);
+                out.append(p.id.equals(me) ? "You" : p.name).append(", ");
+                if (Household.unit(recipe) == Household.ROUGH) {
+                    out.append(plate < 0.99 ? "a smaller plate" : plate > 1.01 ? "a bigger plate" : "a usual plate");
+                } else {
+                    out.append(Household.say(plate, recipe)).append(' ').append(Household.unitWord(plate, recipe));
+                }
                 out.append('\n').append(portion(store, dish, p.id, recipe).say());
             }
         }
@@ -326,6 +329,7 @@ public final class Nutrition {
                         sum.add(portion(store, entries.get(i), p.id, dishes.get(i)));
                     }
                     out.append('\n').append(p.id.equals(me) ? "You" : p.name).append(": ").append(sum.say());
+                    if (people.size() > 1) out.append('\n');
                 }
             }
             if (!without.isEmpty()) {
