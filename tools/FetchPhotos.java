@@ -15,8 +15,11 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeMap;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -25,30 +28,66 @@ import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 
 /**
- * Fetches the pictures of the built-in dishes from Wikimedia Commons, with who took each one, so they
- * can ship inside the app. Run by hand: java FetchPhotos app/src/main/assets/photos
+ * The pictures of the built-in dishes, kept with our releases so that phones download each one once.
+ * Fetches from Wikimedia Commons only what the list does not have yet, names each file by its content,
+ * and rewrites the list the app ships with: key, file, name, credit, page.
+ * Run by the Photos workflow: java FetchPhotos app/src/main/assets/photos.tsv out [already-fetched]
  */
 public class FetchPhotos {
     public static void main(String[] args) throws Exception {
-        File out = new File(args[0]);
+        File list = new File(args[0]), out = new File(args[1]);
         out.mkdirs();
+        Map<String, String> have = new HashMap<String, String>();
+        if (list.exists()) {
+            for (String line : Files.readAllLines(list.toPath(), StandardCharsets.UTF_8)) {
+                have.put(line.substring(0, line.indexOf('\t')), line);
+            }
+        }
+        if (args.length > 2 && new File(args[2], "credits.tsv").exists()) {
+            for (String line : Files.readAllLines(new File(args[2], "credits.tsv").toPath(), StandardCharsets.UTF_8)) {
+                String[] p = line.split("\t");
+                have.put(p[0], entry(p, Files.readAllBytes(new File(args[2], p[0] + ".jpg").toPath()), out));
+            }
+        }
         Store store = new Store();
         Seed.apply(store);
         Seed.addSides(store);
         MoreRecipes.add(store);
-        TreeMap<String, String> credits = new TreeMap<String, String>();
+        TreeMap<String, String> lines = new TreeMap<String, String>();
         List<String> missed = new ArrayList<String>();
         for (Recipe r : store.recipes()) {
+            String pick = Photos.pick(r.name), key = Photos.key(r.name);
+            if (pick != null) key = key + "~" + Integer.toHexString(pick.hashCode());
+            if (have.containsKey(key)) {
+                lines.put(key, have.get(key));
+                continue;
+            }
             try {
+                File fetched = new File(out, key + ".jpg");
                 String line = fetchOne(r.name, out);
-                if (line == null) missed.add(r.name);
-                else credits.put(line.substring(0, line.indexOf('\t')), line);
+                if (line == null) {
+                    missed.add(r.name);
+                } else {
+                    lines.put(key, entry(line.split("\t"), Files.readAllBytes(fetched.toPath()), out));
+                    fetched.delete();
+                }
             } catch (Exception e) {
                 missed.add(r.name + " (" + e.getMessage() + ")");
             }
         }
-        Files.write(new File(out, "credits.tsv").toPath(), credits.values(), StandardCharsets.UTF_8);
-        System.out.println("Fetched " + credits.size() + ", missed " + missed);
+        list.getParentFile().mkdirs();
+        Files.write(list.toPath(), lines.values(), StandardCharsets.UTF_8);
+        System.out.println("Listed " + lines.size() + ", missed " + missed);
+    }
+
+    /** Writes the picture under a name made from its content, and returns its line of the list. */
+    static String entry(String[] p, byte[] picture, File out) throws Exception {
+        StringBuilder name = new StringBuilder();
+        byte[] sum = MessageDigest.getInstance("SHA-256").digest(picture);
+        for (int i = 0; i < 8; i++) name.append(String.format("%02x", sum[i] & 0xff));
+        name.append(".jpg");
+        Files.write(new File(out, name.toString()).toPath(), picture);
+        return p[0] + "\t" + name + "\t" + p[1] + "\t" + p[2] + "\t" + p[3];
     }
 
     /** "key, name, credit, page" separated by tabs, or null if there is no picture we can credit. */
