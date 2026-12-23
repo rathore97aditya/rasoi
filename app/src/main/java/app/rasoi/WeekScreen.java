@@ -17,6 +17,7 @@ import app.rasoi.core.Cooking;
 import app.rasoi.core.Dates;
 import app.rasoi.core.Household;
 import app.rasoi.core.NextMeal;
+import app.rasoi.core.Nutrition;
 import app.rasoi.core.PlanEntry;
 import app.rasoi.core.Recipe;
 import app.rasoi.core.Seed;
@@ -885,6 +886,7 @@ final class WeekScreen {
             }
         }
         if (recipe != null && !people.isEmpty()) options.add("Portions");
+        if (recipe != null) options.add("Nutrition");
         options.add("Remove from this day");
         final String[] labels = options.toArray(new String[0]);
         new AlertDialog.Builder(app).setTitle(name)
@@ -901,9 +903,16 @@ final class WeekScreen {
                         else if (choice.startsWith("Undo")) undoCooked(entry);
                         else if (choice.startsWith("Change") || choice.startsWith("Cooking for")) servings(entry);
                         else if (choice.equals("Portions")) portionSheet(entry, recipe, people);
+                        else if (choice.equals("Nutrition")) nutrition(entry, recipe);
                         else remove(Collections.singletonList(entry), name + " removed");
                     }
                 }).show();
+    }
+
+    private void nutrition(PlanEntry entry, Recipe recipe) {
+        int meal = java.util.Arrays.asList(MEALS).indexOf(entry.meal);
+        app.message(recipe.name, Nutrition.report(app.store, entry, recipe,
+                meal < 0 ? "the snacks" : MEAL_NAMES[meal].toLowerCase(Locale.US), app.me()));
     }
 
     private void cooked(final PlanEntry entry) {
