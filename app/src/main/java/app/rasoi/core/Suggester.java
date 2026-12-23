@@ -85,6 +85,7 @@ public final class Suggester {
         }
         String sunday = Dates.plusDays(monday, 6);
         for (PlanEntry p : store.plan(Dates.plusDays(monday, -14), sunday)) {
+            if (!p.leftoverRecipe.isEmpty()) remember(p.leftoverRecipe, p.date);
             if (p.recipeId.isEmpty()) continue;
             remember(p.recipeId, p.date);
             // Meals already planned and not yet cooked will use part of what is at home.

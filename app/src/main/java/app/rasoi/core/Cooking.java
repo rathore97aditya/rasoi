@@ -40,6 +40,12 @@ public final class Cooking {
     public static Result cook(Store store, PlanEntry meal) throws JSONException {
         Result result = new Result();
         if (isCooked(store, meal.id)) return result;
+        if (meal.isLeftovers()) {
+            // Eaten, but its ingredients went into the meal it comes from.
+            store.put(id(meal.id), "cooked", new JSONObject().put("date", meal.date).put("name", meal.title)
+                    .put("uses", new JSONArray()).put("short", new JSONArray()), false);
+            return result;
+        }
         Recipe recipe = store.recipe(meal.recipeId);
         if (recipe == null) return result;
         double factor = Household.factor(store, meal, recipe);

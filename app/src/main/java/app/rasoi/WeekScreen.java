@@ -16,6 +16,7 @@ import android.widget.TextView;
 import app.rasoi.core.Cooking;
 import app.rasoi.core.Dates;
 import app.rasoi.core.Household;
+import app.rasoi.core.Leftovers;
 import app.rasoi.core.NextMeal;
 import app.rasoi.core.Nutrition;
 import app.rasoi.core.PlanEntry;
@@ -345,7 +346,11 @@ final class WeekScreen {
     }
 
     /** Takes dishes off the plan. To buy and the other phone follow; the recipes stay. */
-    private void remove(final List<PlanEntry> entries, String said) {
+    private void remove(final List<PlanEntry> dishes, String said) {
+        final List<PlanEntry> entries = new ArrayList<PlanEntry>(dishes);
+        List<PlanEntry> leftovers = Leftovers.removedWith(app.store, dishes);
+        entries.addAll(leftovers);
+        if (!leftovers.isEmpty()) said = said.replace(" removed", " and leftovers removed");
         for (PlanEntry e : entries) app.store.delete(e.id);
         app.changed();
         app.offerUndo(said, new Runnable() {
@@ -516,13 +521,14 @@ final class WeekScreen {
 
     /** Picture, name, and a circle to tick once it is cooked. Tap the row for everything else. */
     private View dishRow(String date, final PlanEntry entry, boolean small) {
-        final Recipe recipe = recipe(entry);
+        final boolean leftovers = entry.isLeftovers();
+        final Recipe recipe = entry.onPlate().isEmpty() ? null : app.store.recipe(entry.onPlate());
         final String name = name(entry, recipe);
         final boolean cooked = Cooking.isCooked(app.store, entry.id);
         LinearLayout row = ui.row();
         row.setMinimumHeight(ui.dp(small ? 48 : 68));
         row.setBackground(ui.pressable(ui.fill(Ui.CARD, 14), 14));
-        row.addView(app.images.tile(name, small ? 10 : 14, recipe != null),
+        row.addView(app.images.tile(leftovers && recipe != null ? recipe.name : name, small ? 10 : 14, recipe != null),
                 new LinearLayout.LayoutParams(ui.dp(small ? 40 : 60), ui.dp(small ? 40 : 60)));
         LinearLayout words = ui.column();
         words.setPadding(ui.dp(12), 0, ui.dp(8), 0);
@@ -530,7 +536,11 @@ final class WeekScreen {
         List<Household.Person> people = Household.people(app.store);
         String eaters = people.isEmpty() ? "" : Household.eaters(app.store, entry.date, entry.meal);
         boolean cooking = !eaters.equals(Household.NOBODY);
-        if (recipe != null && entry.servings != 2) {
+        String extra = Leftovers.line(app.store, entry);
+        if (!extra.isEmpty()) words.addView(ui.text(extra, 12, Ui.PRIMARY));
+        if (leftovers) {
+            // Already cooked, so there is no amount to cook.
+        } else if (recipe != null && entry.servings != 2) {
             words.addView(ui.text("Serves " + entry.servings, 12, Ui.MUTED));
         } else if (recipe != null && !small && !people.isEmpty() && cooking) {
             String each = portions(entry, recipe, people, eaters);
@@ -540,7 +550,7 @@ final class WeekScreen {
         row.addView(words, Ui.weight());
         row.addView(bin(name, Collections.singletonList(entry), name + " removed"), size(36));
         // One tap for today and earlier; future meals can be marked from the dish menu.
-        if (recipe != null && (cooking || cooked) && date.compareTo(Dates.today()) <= 0) {
+        if ((recipe != null || leftovers) && (cooking || cooked) && date.compareTo(Dates.today()) <= 0) {
             row.addView(tick(entry, name, cooked), new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)));
         }
         row.setFocusable(true);
@@ -559,7 +569,8 @@ final class WeekScreen {
         circle.setBackground(back);
         circle.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
         area.addView(circle, new FrameLayout.LayoutParams(ui.dp(30), ui.dp(30), Gravity.CENTER));
-        area.setContentDescription(cooked ? name + " is cooked, tap to undo" : "mark " + name + " cooked");
+        String done = entry.isLeftovers() ? "eaten" : "cooked";
+        area.setContentDescription(cooked ? name + " is " + done + ", tap to undo" : "mark " + name + " " + done);
         area.setTag("t-tick");
         area.setFocusable(true);
         area.setOnClickListener(new View.OnClickListener() {
@@ -897,6 +908,11 @@ final class WeekScreen {
             options.add("View recipe");
             options.add(recipe.video.isEmpty() ? "Search YouTube" : "Watch video");
             if (!recipe.reel.isEmpty()) options.add("Watch reel");
+        }
+        if (entry.isLeftovers()) {
+            if (cooked) options.add("Undo eaten");
+            else if (cooking) options.add("Ate it");
+        } else if (recipe != null) {
             if (cooked) {
                 options.add("Undo cooked");
             } else {
@@ -904,7 +920,9 @@ final class WeekScreen {
                 options.add(people.isEmpty() ? "Change servings" : "Cooking for guests");
             }
         }
-        if (recipe != null && !people.isEmpty()) options.add("Portions");
+        final List<Leftovers.Slot> later = Leftovers.slots(app.store, entry, Dates.today());
+        if (cooking && !later.isEmpty()) options.add("Eat leftovers later");
+        if (recipe != null && !people.isEmpty() && !entry.isLeftovers()) options.add("Portions");
         if (recipe != null) options.add("Nutrition");
         options.add("Remove from this day");
         final String[] labels = options.toArray(new String[0]);
@@ -918,7 +936,8 @@ final class WeekScreen {
                         else if (choice.equals("Search YouTube")) {
                             new RecipeScreen(app).open(Videos.search(recipe.name));
                         }
-                        else if (choice.equals("Cooked it")) cooked(entry);
+                        else if (choice.equals("Cooked it") || choice.equals("Ate it")) cooked(entry);
+                        else if (choice.startsWith("Eat leftovers")) leftovers(entry, name, later);
                         else if (choice.startsWith("Undo")) undoCooked(entry);
                         else if (choice.startsWith("Change") || choice.startsWith("Cooking for")) servings(entry);
                         else if (choice.equals("Portions")) portionSheet(entry, recipe, people);
@@ -926,6 +945,40 @@ final class WeekScreen {
                         else remove(Collections.singletonList(entry), name + " removed");
                     }
                 }).show();
+    }
+
+    /** Which later meal the extra is for. Nothing is bought or taken off At home for it. */
+    private void leftovers(final PlanEntry entry, String name, final List<Leftovers.Slot> later) {
+        String today = Dates.today();
+        String[] labels = new String[later.size()];
+        for (int i = 0; i < labels.length; i++) {
+            Leftovers.Slot s = later.get(i);
+            String when = s.date.equals(today) ? "Today" : s.date.equals(Dates.plusDays(today, 1)) ? "Tomorrow"
+                    : Dates.label(s.date, "EEE, d MMM");
+            labels[i] = when + ", " + MEAL_NAMES["BLD".indexOf(s.meal)].toLowerCase(Locale.ENGLISH)
+                    + (s.planned.isEmpty() ? "" : "\nPlanned: " + s.planned);
+        }
+        new AlertDialog.Builder(app).setTitle(name + ": eat leftovers on")
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        Leftovers.Slot s = later.get(which);
+                        final PlanEntry added;
+                        try {
+                            added = Leftovers.add(app.store, entry, s.date, s.meal);
+                        } catch (org.json.JSONException e) {
+                            throw new IllegalStateException(e);
+                        }
+                        app.openMeals.add(s.date + "|" + s.meal);
+                        app.changed();
+                        app.offerUndo("Leftovers added to " + slot(s.date, "BLD".indexOf(s.meal)), new Runnable() {
+                            public void run() {
+                                app.store.delete(added.id);
+                                app.changed();
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton("Cancel", null).show();
     }
 
     private void nutrition(PlanEntry entry, Recipe recipe) {
@@ -947,7 +1000,7 @@ final class WeekScreen {
         section(body, "Not taken off, no stock recorded", result.notInStock);
         section(body, "Check by hand, units differ", result.checkByHand);
         if (body.length() == 0) {
-            app.toast("Marked as cooked");
+            app.toast(entry.isLeftovers() ? "Marked as eaten" : "Marked as cooked");
             return;
         }
         new AlertDialog.Builder(app).setTitle("Cooked").setMessage(body.toString().trim())

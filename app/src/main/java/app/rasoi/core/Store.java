@@ -220,6 +220,8 @@ public final class Store {
             p.title = r.data.optString("title");
             p.servings = Math.max(1, r.data.optInt("servings", 2));
             p.side = r.data.optBoolean("side");
+            p.leftoverOf = r.data.optString("leftoverOf");
+            p.leftoverRecipe = r.data.optString("leftoverRecipe");
             out.add(p);
         }
         return out;
@@ -230,6 +232,7 @@ public final class Store {
         JSONObject data = new JSONObject().put("date", p.date).put("meal", p.meal)
                 .put("recipeId", p.recipeId).put("title", p.title).put("servings", p.servings);
         if (p.side) data.put("side", true);
+        if (p.isLeftovers()) data.put("leftoverOf", p.leftoverOf).put("leftoverRecipe", p.leftoverRecipe);
         put(p.id, "plan", data, false);
     }
 
@@ -239,15 +242,28 @@ public final class Store {
         List<String> taken = new ArrayList<String>();
         for (PlanEntry p : target) taken.add(p.date + p.meal);
         int added = 0;
+        // Leftovers last: they follow their dish, and without it there are none.
+        List<PlanEntry> source = new ArrayList<PlanEntry>(), leftovers = new ArrayList<PlanEntry>();
         for (PlanEntry p : plan(fromMonday, Dates.plusDays(fromMonday, 6))) {
+            (p.isLeftovers() ? leftovers : source).add(p);
+        }
+        source.addAll(leftovers);
+        Map<String, String> copies = new LinkedHashMap<String, String>();
+        for (PlanEntry p : source) {
             int offset = 0;
             while (offset < 6 && !Dates.plusDays(fromMonday, offset).equals(p.date)) offset++;
             String date = Dates.plusDays(toMonday, offset);
             if (taken.contains(date + p.meal)) continue;
             if (!p.recipeId.isEmpty() && recipe(p.recipeId) == null) continue;
+            if (p.isLeftovers()) {
+                if (!copies.containsKey(p.leftoverOf)) continue;
+                p.leftoverOf = copies.get(p.leftoverOf);
+            }
+            String original = p.id;
             p.id = null;
             p.date = date;
             savePlan(p);
+            copies.put(original, p.id);
             added++;
         }
         return added;

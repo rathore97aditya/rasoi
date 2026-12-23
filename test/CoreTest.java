@@ -1018,6 +1018,60 @@ public class CoreTest {
         check(other.plan(today, today).get(0).meal.equals("S"), "snack syncs");
     }
 
+    static void leftovers() throws Exception {
+        String thu = "2026-12-24", fri = "2026-12-25", week = "2026-12-21", next = "2026-12-28";
+        Store s = new Store();
+        Seed.apply(s);
+        PlanEntry rajma = dish(s, thu, "D", "seed-rajma");
+        List<Leftovers.Slot> slots = Leftovers.slots(s, rajma, thu);
+        check(slots.size() == 6 && slots.get(0).date.equals(fri) && slots.get(0).meal.equals("L")
+                && slots.get(1).meal.equals("B"), "tomorrow's lunch first");
+        check(Leftovers.slots(s, rajma, "2026-12-27").isEmpty(), "too late for leftovers");
+        double before = 0, after = 0;
+        for (GroceryPlanner.Line l : GroceryPlanner.build(s, week)) before += l.need;
+        PlanEntry extra = Leftovers.add(s, rajma, fri, "L");
+        for (GroceryPlanner.Line l : GroceryPlanner.build(s, week)) after += l.need;
+        check(before > 0 && before == after, "leftovers buy nothing");
+        check(Leftovers.slots(s, rajma, thu).size() == 5 && Leftovers.slots(s, extra, thu).isEmpty(), "once per meal");
+        check(Leftovers.line(s, extra).equals("Leftovers from Thu dinner")
+                && Leftovers.line(s, rajma).equals("Extra for Fri lunch"), "where from and where to");
+        check(Soak.on(s, thu).isEmpty() && Soak.on(s, "2026-12-23").size() == 1, "soaked once");
+        check(Glance.of(s, fri, 12).dishes.equals(extra.title) && extra.title.endsWith(" (leftovers)"), "on the widget");
+        check(!Nutrition.report(s, extra, s.recipe("seed-rajma"), "lunch", "").contains("Without"), "nutrition");
+
+        // Another phone, and one whose app reads only the fields it knows: a plain typed dish.
+        Store other = new Store();
+        other.merge(s.toArray());
+        PlanEntry there = other.plan(fri, fri).get(0);
+        check(there.isLeftovers() && there.leftoverOf.equals(rajma.id) && there.onPlate().equals("seed-rajma"), "syncs");
+        check(there.recipeId.isEmpty() && !there.title.isEmpty(), "an older app sees a typed dish");
+
+        s.savePantry(null, new Ingredient("rajma", 1000, "g"));
+        check(next(s, fri, 12).equals(fri + " L"), "leftovers are the next meal");
+        check(Cooking.cook(s, extra).taken.isEmpty() && stock(s, "rajma").ingredient.qty == 1000, "no stock used");
+        check(Cooking.isCooked(s, extra.id) && next(s, fri, 12).equals(fri + " D"), "eaten, so done");
+        Cooking.undo(s, extra.id);
+
+        check(s.copyWeek(week, next) == 2, "both copied");
+        PlanEntry copy = s.plan("2027-01-01", "2027-01-01").get(0);
+        check(copy.leftoverOf.equals(s.plan("2026-12-31", "2026-12-31").get(0).id), "copied leftovers follow the copy");
+        Store alone = new Store();
+        Seed.apply(alone);
+        Leftovers.add(alone, dish(alone, "2026-12-20", "D", "seed-dal"), week, "L");
+        check(alone.copyWeek(week, next) == 0, "no leftovers without the dish");
+
+        List<PlanEntry> gone = java.util.Collections.singletonList(rajma);
+        check(Leftovers.removedWith(s, gone).size() == 1, "never cooked, nothing left over");
+        Cooking.cook(s, rajma);
+        check(Leftovers.removedWith(s, gone).isEmpty(), "cooked, so the extra stays");
+        s.delete(extra.id);
+        other.merge(s.toArray());
+        check(other.plan(fri, fri).isEmpty() && other.plan(thu, thu).size() == 1, "deleted on its own");
+        PlanEntry out = dish(s, thu, "L", "");
+        out.title = "Eating out or ordering in";
+        check(Leftovers.slots(s, out, thu).isEmpty(), "not for eating out");
+    }
+
     static void demo() throws Exception {
         for (String today : new String[] {"2026-12-21", "2026-12-23", "2026-12-27"}) {
             Store d = Demo.sample(today);
@@ -1297,6 +1351,7 @@ public class CoreTest {
         basket();
         nextMeal();
         removingAndSnacks();
+        leftovers();
         // parser
         Ingredient i = IngredientParser.parse("200g paneer");
         check(i.qty == 200 && i.unit.equals("g") && i.name.equals("paneer"), "200g");

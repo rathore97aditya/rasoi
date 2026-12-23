@@ -306,7 +306,7 @@ public final class Nutrition {
         List<String> without = new ArrayList<String>();
         for (PlanEntry e : store.plan(dish.date, dish.date)) {
             if (!e.meal.equals(dish.meal)) continue;
-            Recipe r = e.recipeId.isEmpty() ? null : store.recipe(e.recipeId);
+            Recipe r = e.onPlate().isEmpty() ? null : store.recipe(e.onPlate());
             if (r != null && of(r).known()) {
                 dishes.add(r);
                 entries.add(e);

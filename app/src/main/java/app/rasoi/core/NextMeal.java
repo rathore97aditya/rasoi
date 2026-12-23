@@ -27,14 +27,15 @@ public final class NextMeal {
     }
 
     /**
-     * Ticked off: every main dish of the meal, or every side where there is no main one. A typed
-     * dish cannot be ticked, so a meal of only those ends with its hour.
+     * Ticked off: every main dish of the meal, or every side where there is no main one; leftovers
+     * are ticked once eaten. A typed dish cannot be ticked, so a meal of only
+     * those ends with its hour.
      */
     public static boolean cooked(Store store, List<PlanEntry> day, String meal) {
         int mains = 0, sides = 0, mainsDone = 0, sidesDone = 0;
         for (PlanEntry e : day) {
             Recipe recipe = e.recipeId.isEmpty() ? null : store.recipe(e.recipeId);
-            if (!e.meal.equals(meal) || recipe == null) continue;
+            if (!e.meal.equals(meal) || recipe == null && !e.isLeftovers()) continue;
             boolean done = Cooking.isCooked(store, e.id);
             if (e.isSide(recipe)) {
                 sides++;

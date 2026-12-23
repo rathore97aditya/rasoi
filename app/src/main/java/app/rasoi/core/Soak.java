@@ -97,6 +97,7 @@ public final class Soak {
         List<Need> out = new ArrayList<Need>();
         List<String> seen = new ArrayList<String>();
         for (PlanEntry e : store.plan(Dates.plusDays(night, 1), Dates.plusDays(night, 2))) {
+            if (e.isLeftovers()) continue;
             Recipe recipe = e.recipeId.isEmpty() ? null : store.recipe(e.recipeId);
             if (recipe == null && !e.recipeId.isEmpty()) continue;
             if (Household.eaters(store, e.date, e.meal).equals(Household.NOBODY)) continue;
