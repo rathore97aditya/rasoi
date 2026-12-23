@@ -78,6 +78,8 @@ public final class Tags {
         /** 1 to 5, where 5 is the easiest. */
         public int score;
         public int minutes;
+        /** True when the minutes are ones you set, not our estimate. */
+        public boolean own;
         /** Ingredients to have in, leaving out salt, oil and spices. */
         public int things;
         /** The dearer or harder to find ones. */
@@ -85,7 +87,33 @@ public final class Tags {
         public boolean soak;
     }
 
+    /** Longest cooking time that can be set, in minutes. */
+    public static final int LONGEST = 600;
+
+    /** The minutes set at home for a dish, or 0 to go by the estimate. */
+    public static int time(Store store, String recipeId) {
+        JSONObject o = recipeId == null ? null : store.data("cooktime:" + recipeId);
+        int minutes = o == null ? 0 : o.optInt("minutes");
+        return minutes >= 1 && minutes <= LONGEST ? minutes : 0;
+    }
+
+    /** One time per dish for the household; 0 goes back to the estimate. */
+    public static void setTime(Store store, String recipeId, int minutes) throws JSONException {
+        store.put("cooktime:" + recipeId, "cooktime",
+                new JSONObject().put("minutes", Math.max(0, Math.min(LONGEST, minutes))), false);
+    }
+
+    /** Easier, by the time set at home if there is one. */
+    public static Ease ease(Store store, Recipe recipe) {
+        return ease(recipe, time(store, recipe.id));
+    }
+
+    /** Easier, going by the estimated time. */
     public static Ease ease(Recipe recipe) {
+        return ease(recipe, 0);
+    }
+
+    private static Ease ease(Recipe recipe, int set) {
         Ease e = new Ease();
         String method = recipe.method.toLowerCase(Locale.US);
         e.soak = method.contains("soak");
@@ -109,6 +137,10 @@ public final class Tags {
         if (e.minutes == 0) {
             int steps = method.isEmpty() ? 0 : method.split("[.\n]+").length;
             e.minutes = 5 * Math.max(2, Math.min(12, (e.things + 2 * steps) / 2));
+        }
+        if (set > 0) {
+            e.minutes = set;
+            e.own = true;
         }
         double effort = e.minutes / 20.0 + Math.max(0, e.things - 5) * 0.2 + weight * 0.5 + (e.soak ? 0.5 : 0);
         e.score = (int) Math.max(1, Math.min(5, Math.round(6 - effort)));
@@ -207,7 +239,7 @@ public final class Tags {
         StringBuilder out = new StringBuilder();
         if (health(recipe) >= GOOD) out.append(" healthy healthier");
         out.append(' ').append(healthWords(recipe));
-        Ease e = ease(recipe);
+        Ease e = ease(store, recipe);
         if (e.score >= GOOD) out.append(" easy easier");
         if (e.minutes <= 20) out.append(" quick");
         if (taste(store, recipe) >= GOOD) out.append(" tasty");

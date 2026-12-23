@@ -1,6 +1,7 @@
 package app.rasoi;
 
 import android.app.AlertDialog;
+import android.text.InputFilter;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -146,7 +147,7 @@ final class RecipeScreen {
                     total += health;
                 }
                 if ((app.recipeTags & 2) != 0) {
-                    int ease = Tags.ease(r).score;
+                    int ease = Tags.ease(app.store, r).score;
                     if (ease < Tags.GOOD) continue;
                     total += ease;
                 }
@@ -297,7 +298,7 @@ final class RecipeScreen {
     private void fillTags(final LinearLayout block, final Recipe r) {
         block.removeAllViews();
         int health = Tags.health(r);
-        Tags.Ease ease = Tags.ease(r);
+        Tags.Ease ease = Tags.ease(app.store, r);
         String stars = Tags.stars(app.store, r);
         block.addView(ui.medium((health == 0 ? "" : "Healthier " + health + "/5   ") + "Easy " + ease.score + "/5"
                 + (stars.isEmpty() ? "" : "   Taste " + stars), 14, Ui.TEXT));
@@ -305,7 +306,7 @@ final class RecipeScreen {
         StringBuilder why = new StringBuilder();
         String words = Tags.healthWords(r);
         if (!words.isEmpty()) why.append(words.substring(0, 1).toUpperCase(Locale.US)).append(words.substring(1)).append(". ");
-        why.append("About ").append(ease.minutes).append(" min (estimate), ").append(ease.things)
+        why.append(ease.things)
                 .append(ease.things == 1 ? " thing" : " things").append(" to have in");
         if (!ease.extras.isEmpty()) why.append(", dearer or harder to get: ").append(TextUtils.join(", ", ease.extras));
         if (ease.soak) why.append(", needs soaking");
@@ -321,6 +322,24 @@ final class RecipeScreen {
         TextView note = ui.text(why.toString(), 12, Ui.MUTED);
         note.setPadding(0, ui.dp(2), 0, 0);
         block.addView(note);
+
+        LinearLayout timing = ui.row();
+        timing.addView(ui.text(ease.own ? "Cooking time " + ease.minutes + " min, set by you"
+                : "Cooking time about " + ease.minutes + " min, estimated", 13, Ui.TEXT),
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView change = ui.medium("Change", 13, Ui.PRIMARY);
+        change.setGravity(Gravity.CENTER);
+        change.setMinWidth(ui.dp(64));
+        change.setMinHeight(ui.dp(44));
+        change.setContentDescription("change cooking time");
+        change.setFocusable(true);
+        change.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                askTime(block, r);
+            }
+        });
+        timing.addView(change);
+        block.addView(timing);
 
         final String me = app.me();
         final int mine = Tags.rating(app.store, me, r.id);
@@ -352,6 +371,49 @@ final class RecipeScreen {
             int theirs = p.id.equals(me) ? 0 : Tags.rating(app.store, p.id, r.id);
             if (theirs > 0) block.addView(ui.text(p.name + " gave it " + theirs + " of 5", 12, Ui.MUTED));
         }
+    }
+
+    /** Sets how long a dish takes at home, which Easy then goes by. */
+    private void askTime(final LinearLayout block, final Recipe r) {
+        final Tags.Ease now = Tags.ease(app.store, r);
+        final EditText minutes = ui.input("Minutes", String.valueOf(now.minutes));
+        minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
+        minutes.setFilters(new InputFilter[] {new InputFilter.LengthFilter(3)});
+        minutes.setSelectAllOnFocus(true);
+        LinearLayout form = ui.column();
+        form.setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0);
+        form.addView(ui.text("Minutes from start to table, not counting soaking.", 13, Ui.MUTED));
+        form.addView(minutes);
+        AlertDialog.Builder builder = new AlertDialog.Builder(app).setTitle("Time for " + r.name).setView(form)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        String typed = minutes.getText().toString().trim();
+                        int value = typed.isEmpty() ? 0 : Integer.parseInt(typed);
+                        // Saving the estimate unchanged leaves it an estimate.
+                        if (value == 0 || (!now.own && value == now.minutes)) return;
+                        keepTime(block, r, value);
+                    }
+                });
+        if (now.own) {
+            builder.setNeutralButton("Use estimate", new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int which) {
+                    keepTime(block, r, 0);
+                }
+            });
+        }
+        builder.show();
+        minutes.requestFocus();
+    }
+
+    private void keepTime(LinearLayout block, Recipe r, int minutes) {
+        try {
+            Tags.setTime(app.store, r.id, minutes);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
+        fillTags(block, r);
     }
 
     /** The big picture, then what goes in it and how. */
