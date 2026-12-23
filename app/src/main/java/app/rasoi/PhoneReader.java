@@ -1,6 +1,7 @@
 package app.rasoi;
 
 import android.graphics.Bitmap;
+import android.graphics.Point;
 import android.graphics.Rect;
 import app.rasoi.core.Shopping;
 import com.google.android.gms.tasks.OnFailureListener;
@@ -45,6 +46,13 @@ final class PhoneReader {
                         List<Shopping.Box> boxes = new ArrayList<Shopping.Box>();
                         for (Text.TextBlock block : text.getTextBlocks()) {
                             for (Text.Line line : block.getLines()) {
+                                // The corners give the line's tilt, which the upright box hides.
+                                Point[] c = line.getCornerPoints();
+                                if (c != null && c.length == 4 && c[1].x > c[0].x) {
+                                    boxes.add(new Shopping.Box(line.getText(), c[0].x, c[0].y, c[3].y,
+                                            (c[1].y - c[0].y) / (double) (c[1].x - c[0].x)));
+                                    continue;
+                                }
                                 Rect r = line.getBoundingBox();
                                 if (r != null) boxes.add(new Shopping.Box(line.getText(), r.left, r.top, r.bottom));
                             }

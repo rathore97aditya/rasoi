@@ -36,12 +36,23 @@ public final class Invoice {
     /** One thing on the invoice, ready to show. */
     public static final class Line {
         public final Ingredient item;
-        /** False for fees and things like cream or a hair straightener. */
+        /** False for fees, things like cream or a hair straightener, and names not yet trusted. */
         public final boolean food;
+        /** What the picture said, for remembering a correction. "" when there is nothing to learn from. */
+        public final String source;
+
+        /** The line or two of the bill it came from, as read. */
+        public final String read;
 
         public Line(Ingredient item, boolean food) {
+            this(item, food, "", "");
+        }
+
+        public Line(Ingredient item, boolean food, String source, String read) {
             this.item = item;
             this.food = food;
+            this.source = source;
+            this.read = read;
         }
     }
 
@@ -109,7 +120,8 @@ public final class Invoice {
         for (int i = 0; i < list.size(); i++) {
             Line have = list.get(i);
             if (have.food == l.food && have.item.name.equals(l.item.name) && have.item.unit.equals(l.item.unit)) {
-                list.set(i, new Line(amount(l.item.name, have.item.qty + l.item.qty, l.item.unit), l.food));
+                list.set(i, new Line(amount(l.item.name, have.item.qty + l.item.qty, l.item.unit), l.food,
+                        have.source.isEmpty() ? l.source : have.source, have.source.isEmpty() ? l.read : have.read));
                 return;
             }
         }
