@@ -68,7 +68,7 @@ open 20
 shot s1-why
 tapText "CONTINUE" || true
 shot s2-android-asks
-tapText "Allow" || true
+tapText "Allow\"" || true
 shot s3-week
 open 12
 tap "Sync" || tapText "Sync" || true
