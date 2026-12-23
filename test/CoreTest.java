@@ -1148,6 +1148,18 @@ public class CoreTest {
         check(Shops.picked("").size() == 4 && Shops.picked("nothing").size() == 4, "all until picked");
         List<Shops.Shop> two = Shops.picked("amazon,zepto");
         check(two.size() == 2 && two.get(0).id.equals("zepto") && two.get(1).id.equals("amazon"), "picked in order");
+
+        Walk w = Walk.from("zepto", Arrays.asList("capsicum", "carrot", "toor dal"), "carrot");
+        check(w.item().equals("carrot") && w.items.size() == 2 && w.more(), "walk starts at the item tapped");
+        check(w.title().equals("Next: toor dal"), "walk title");
+        check(w.text("Zepto").equals("1 of 2: carrot. Add it in Zepto, then tap Next."), "walk text");
+        Walk back = Walk.load(w.save());
+        check(back != null && back.shop.equals("zepto") && back.item().equals("carrot"), "walk saved");
+        check(back.next().item().equals("toor dal") && !back.next().more(), "walk moves on");
+        check(back.next().next().item().equals("toor dal"), "walk stops at the end");
+        check(Walk.load(null) == null && Walk.load("zepto\nx\ny") == null && Walk.load("zepto\n5\ny") == null,
+                "walk rubbish");
+        check(!Walk.from("zepto", Arrays.asList("a"), "b").more(), "walk of one unknown item");
     }
 
     public static void main(String[] args) throws Exception {

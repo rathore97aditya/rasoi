@@ -796,6 +796,10 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == ShopWalk.ASK) {
+            ShopWalk.answered(this);
+            return;
+        }
         if (code != Reminders.ASK || results.length == 0) return;
         prefs.edit().putBoolean("soakDenied", results[0] != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 .apply();

@@ -9,6 +9,8 @@ final class Newer {
 
     static void notify(Context c, int id, String title, String text, PendingIntent open) { }
 
+    static void walk(Context c, int id, String title, String text, PendingIntent next, PendingIntent stop) { }
+
     static boolean pinWidget(Context c) {
         return false;
     }

@@ -125,9 +125,18 @@ final class GroceryScreen {
             return;
         }
 
-        TextView hint = ui.text("Tap an item to search for it in a shop.", 12, Ui.MUTED);
+        TextView hint = ui.text("Tap an item to search for it in a shop. Next is then in your notifications.", 12, Ui.MUTED);
         hint.setPadding(ui.dp(4), 0, 0, ui.dp(8));
         page.addView(hint);
+
+        // In the order shown, for the shopping walk's Next button.
+        final List<String> order = new ArrayList<String>();
+        for (String category : GroceryPlanner.CATEGORIES) {
+            for (GroceryPlanner.Line line : lines) if (line.category.equals(category)) order.add(line.name);
+            for (Item x : extras) {
+                if (GroceryPlanner.category(x.ingredient.name).equals(category)) order.add(x.ingredient.name);
+            }
+        }
 
         LinearLayout first = ui.column();
         LinearLayout second = ui.column();
@@ -136,7 +145,7 @@ final class GroceryScreen {
             LinearLayout card = ui.section(category);
             for (final GroceryPlanner.Line line : lines) {
                 if (!line.category.equals(category)) continue;
-                card.addView(line(line.name, line.need > 0 ? line.amount() : "", line.note, new Tick() {
+                card.addView(line(order, line.name, line.need > 0 ? line.amount() : "", line.note, new Tick() {
                     public void run() throws org.json.JSONException {
                         Basket.tick(app.store, app.week, line);
                     }
@@ -144,7 +153,7 @@ final class GroceryScreen {
             }
             for (final Item x : extras) {
                 if (!GroceryPlanner.category(x.ingredient.name).equals(category)) continue;
-                card.addView(line(x.ingredient.name, "", "", new Tick() {
+                card.addView(line(order, x.ingredient.name, "", "", new Tick() {
                     public void run() throws org.json.JSONException {
                         Basket.tickExtra(app.store, x);
                     }
@@ -203,7 +212,7 @@ final class GroceryScreen {
     }
 
     /** Picture, name, amount, and a circle to tick once it is bought. */
-    private View line(final String name, String amount, String note, final Tick tick, View stepper) {
+    private View line(final List<String> order, final String name, String amount, String note, final Tick tick, View stepper) {
         LinearLayout row = ui.row();
         row.setMinimumHeight(ui.dp(52));
         row.addView(app.images.tile(name, 10), new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
@@ -222,7 +231,7 @@ final class GroceryScreen {
         words.setContentDescription("search shops for " + name);
         words.setFocusable(true);
         View.OnClickListener search = new View.OnClickListener() {
-            public void onClick(View v) { ShopSearch.open(app, name); }
+            public void onClick(View v) { ShopSearch.open(app, order, name); }
         };
         words.setOnClickListener(search);
         row.getChildAt(0).setOnClickListener(search);

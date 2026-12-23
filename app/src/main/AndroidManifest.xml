@@ -63,6 +63,13 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- The Next button on the shopping notification. -->
+        <activity
+            android:name="app.rasoi.NextActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <service
             android:name="app.rasoi.SignInService"
             android:exported="false"

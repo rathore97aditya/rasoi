@@ -1,5 +1,6 @@
 package app.rasoi;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
@@ -21,18 +22,18 @@ final class ShopSearch {
     }
 
     /** One picked shop opens at once; several are offered by name. */
-    static void open(final MainActivity app, final String item) {
+    static void open(final MainActivity app, final List<String> list, final String item) {
         if (app.tour != null) return;
         final List<Shops.Shop> shops = picked(app);
         if (shops.size() == 1) {
-            go(app, shops.get(0), item);
+            ShopWalk.start(app, shops.get(0), list, item);
             return;
         }
         String[] names = new String[shops.size()];
         for (int i = 0; i < names.length; i++) names[i] = shops.get(i).name;
         new AlertDialog.Builder(app).setTitle("Search for " + item)
                 .setItems(names, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) { go(app, shops.get(which), item); }
+                    public void onClick(DialogInterface d, int which) { ShopWalk.start(app, shops.get(which), list, item); }
                 })
                 .setNeutralButton("Choose shops", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) { choose(app); }
@@ -67,11 +68,11 @@ final class ShopSearch {
     }
 
     /** The shop's app on the search, else the app as it opens, else the browser. */
-    private static void go(MainActivity app, Shops.Shop shop, String item) {
+    static void go(Activity app, Shops.Shop shop, String item) {
         // A shop's app may open on its front page; the name is then ready to paste.
         ClipboardManager clipboard = (ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
         clipboard.setPrimaryClip(ClipData.newPlainText("item", item));
-        app.toast("Copied \"" + item + "\", paste it if the search is empty");
+        toast(app, "Copied \"" + item + "\", paste it if the search is empty");
         Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(shop.appUrl(item)));
         for (String own : shop.apps) {
             try {
@@ -92,7 +93,11 @@ final class ShopSearch {
             app.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(shop.url(item)))
                     .addCategory(Intent.CATEGORY_BROWSABLE));
         } catch (ActivityNotFoundException e) {
-            app.toast("No app can open " + shop.name);
+            toast(app, "No app can open " + shop.name);
         }
+    }
+
+    private static void toast(Activity app, String text) {
+        android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_SHORT).show();
     }
 }
