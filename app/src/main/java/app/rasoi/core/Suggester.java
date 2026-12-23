@@ -136,7 +136,8 @@ public final class Suggester {
             String name = GroceryPlanner.normalise(i.name);
             Stock s = stock.get(name);
             double need = Units.toBase(i.qty, i.unit) * factor;
-            if (s != null && (s.staple || have(s, name, Units.base(i.unit)) + 1e-6 >= need)) {
+            if (Staples.basic(name) && !Staples.low(store, name)
+                    || s != null && (s.staple || have(s, name, Units.base(i.unit)) + 1e-6 >= need)) {
                 found++;
             } else if (missing != null && !missing.contains(i.name)) {
                 missing.add(i.name);

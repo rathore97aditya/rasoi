@@ -727,14 +727,15 @@ public class CoreTest {
 
         // tick moves it to At home, untick takes it back
         Basket.tick(s, week, line(s, week, "atta|g"));
-        check(line(s, week, "atta|g") == null && stock(s, "atta").ingredient.qty == 500, "ticked atta is at home");
+        check(line(s, week, "atta|g") == null && stock(s, "atta").ingredient.qty == 1
+                && stock(s, "atta").ingredient.unit.equals("kg"), "the kilo bought is at home");
         List<Basket.Got> got = Basket.ticked(s, week);
-        check(got.size() == 1 && got.get(0).amount.equals("500 g"), "listed " + got.size());
+        check(got.size() == 1 && got.get(0).amount.equals("1 kg"), "listed " + got.size());
         Basket.untick(s, got.get(0));
         check(line(s, week, "atta|g").need == 500 && Basket.ticked(s, week).isEmpty(), "back on To buy");
         check(s.pantry().isEmpty(), "nothing left behind");
         Basket.tick(s, week, line(s, week, "atta|g"));
-        check(stock(s, "atta").ingredient.qty == 500, "ticked again");
+        check(stock(s, "atta").ingredient.qty == 1, "ticked again");
 
         // a bill for the same shopping replaces the tick's amount instead of adding to it
         check(Basket.justTicked(s, "atta"), "just ticked");
@@ -750,7 +751,7 @@ public class CoreTest {
         t.savePantry("o", IngredientParser.parse("1 onion"));
         plan(t, week, "D", recipeOf(t, "4 onion"), 2);
         Basket.tick(t, week, line(t, week, "onion|"));
-        check(stock(t, "onion").ingredient.qty == 4, "topped up");
+        check(stock(t, "onion").ingredient.qty == 6, "topped up with half a kilo, as onions");
         Shopping.addToPantry(t, IngredientParser.parseAll("2 onion"));
         check(stock(t, "onion").ingredient.qty == 3, "bill says two, not three " + stock(t, "onion").ingredient.qty);
         check(line(t, week, "onion|").need == 1, "the rest is back on To buy");
@@ -787,7 +788,7 @@ public class CoreTest {
 
         // cooking after a tick, then unticking, never goes below nothing
         Store w = new Store();
-        PlanEntry meal = meal(w, week, recipeOf(w, "200 g rice"), 2);
+        PlanEntry meal = meal(w, week, recipeOf(w, "1 kg rice"), 2);
         Basket.tick(w, week, line(w, week, "rice|g"));
         Cooking.cook(w, meal);
         check(stock(w, "rice").usedUp(), "cooked it all");
@@ -795,7 +796,7 @@ public class CoreTest {
         check(w.pantry().isEmpty() || stock(w, "rice").ingredient.qty == 0, "no negative stock");
         Cooking.undo(w, meal.id);
         Basket.tick(w, week, line(w, week, "rice|g"));
-        check(stock(w, "rice").ingredient.qty == 200, "tick again counts once " + stock(w, "rice").ingredient.qty);
+        check(stock(w, "rice").ingredient.qty == 1, "tick again counts once " + stock(w, "rice").ingredient.qty);
 
         // old ticks and old ticked items, and the list expiring
         Store c = new Store();
@@ -809,7 +810,7 @@ public class CoreTest {
         age(c, 3);
         check(!Basket.justTicked(c, "tomato"), "too old to be the same shopping");
         Shopping.addToPantry(c, IngredientParser.parseAll("2 tomato"));
-        check(stock(c, "tomato").ingredient.qty == 5, "so it adds");
+        check(stock(c, "tomato").ingredient.qty == 700, "so it adds " + stock(c, "tomato").ingredient.qty);
         age(c, 5);
         check(Basket.ticked(c, week).isEmpty(), "list expires");
 
@@ -1135,6 +1136,45 @@ public class CoreTest {
         check(Math.abs(Nutrition.portion(s, dish, "person:1", d).kcal - dal.kcal) < 0.01, "portion");
     }
 
+    /** Shop amounts, and basics that stay off the list until marked low. */
+    static void buying() throws Exception {
+        String[][] shop = {{"garlic", "clove", "20", "100 g"}, {"peas", "cup", "0.75", "250 g"},
+                {"coriander", "", "0", "1 bunch"}, {"coriander", "cup", "0.5", "1 bunch"},
+                {"curry leaves", "", "30", "1 bunch"}, {"ginger", "inch", "5", "100 g"},
+                {"green chilli", "", "12", "100 g"}, {"onion", "", "19", "2 kg"}, {"carrot", "", "3", "250 g"},
+                {"cauliflower", "", "1", "1"}, {"lemon", "", "3", "3"}, {"banana", "", "2", "6"},
+                {"bread", "slice", "8", "1 packet"}, {"milk", "ml", "1200", "1.5 L"}, {"curd", "g", "90", "400 g"},
+                {"toor dal", "cup", "2", "500 g"}, {"rice", "cup", "3", "1 kg"}, {"paneer", "g", "250", "400 g"},
+                {"roti", "", "4", "4"}};
+        for (String[] c : shop) {
+            Ingredient b = Buy.amount(c[0], c[1], Double.parseDouble(c[2]));
+            check(Units.format(b.qty, b.unit).equals(c[3]), "shop " + c[0] + " " + Units.format(b.qty, b.unit));
+        }
+
+        String week = "2026-12-21";
+        Store s = new Store();
+        plan(s, week, "D", recipeOf(s, "1 tsp salt\n2 tbsp oil\n1 tsp turmeric powder\n2 tomato"), 2);
+        check(line(s, week, "oil|tsp") == null && line(s, week, "salt|tsp") == null
+                && line(s, week, "tomato|") != null, "basics stay off");
+        check(GroceryPlanner.assumed(s, week).size() == 3, "and are listed apart");
+        Staples.set(s, "oil", true);
+        GroceryPlanner.Line oil = line(s, week, "oil|tsp");
+        check(oil != null && oil.low && oil.amount().equals("1 L"), "low oil is bought by the bottle");
+        check(GroceryPlanner.assumed(s, week).size() == 2, "not both places");
+        Staples.set(s, "sugar", true);
+        check(line(s, week, "sugar|") != null && line(s, week, "sugar|").amount().equals("1 kg"),
+                "low basic no dish uses");
+        Basket.tick(s, week, line(s, week, "oil|tsp"));
+        check(line(s, week, "oil|tsp") == null && !Staples.low(s, "oil"), "bought, no longer low");
+        Basket.untick(s, Basket.ticked(s, week).get(0));
+        check(Staples.low(s, "oil") && line(s, week, "oil|tsp") != null, "untick puts it back");
+        Shopping.addToPantry(s, IngredientParser.parseAll("1 l oil"));
+        check(!Staples.low(s, "oil"), "a bill clears it");
+        Store other = new Store();
+        other.merge(s.toArray());
+        check(Staples.low(other, "sugar") && !Staples.low(other, "oil"), "low marks sync");
+    }
+
     static void shops() {
         check(Shops.ALL[0].url("toor dal").equals("https://www.zepto.com/search?query=toor%20dal"), "zepto link");
         check(Shops.ALL[1].url("paneer").equals("https://blinkit.com/s/?q=paneer"), "blinkit link");
@@ -1215,7 +1255,9 @@ public class CoreTest {
         s.savePantry("p1", IngredientParser.parse("5 onion"));
         check(line(s, week, "onion|") == null, "pantry covers");
         s.savePantry("p1", IngredientParser.parse("1 kg onion"));
-        check(line(s, week, "onion|").need == 3 && line(s, week, "onion|").note.contains("1 kg"), "unit mismatch");
+        check(line(s, week, "onion|") == null, "a kilo covers three onions");
+        s.savePantry("p1", IngredientParser.parse("100 g onion"));
+        check(line(s, week, "onion|").need == 2 && line(s, week, "onion|").note.contains("100 g"), "weight taken off");
         s.delete("p1");
         check(line(s, "2026-12-28", "onion|") == null, "other week empty");
 
@@ -1254,10 +1296,11 @@ public class CoreTest {
         check(t.save().equals(s.save()), "round trip");
         check(t.merge(s.toArray()) == 0, "merge with self");
 
-        check(GroceryPlanner.shareText(s, week).contains("- onion: 5"), "share text");
+        check(GroceryPlanner.shareText(s, week).contains("- onion: 500 g"), "share text");
         check(GroceryPlanner.category("green chilli").equals(GroceryPlanner.CATEGORIES[0]), "cat veg");
         check(GroceryPlanner.category("chilli powder").equals(GroceryPlanner.CATEGORIES[3]), "cat spice");
         check(GroceryPlanner.category("coconut milk").equals(GroceryPlanner.CATEGORIES[6]), "cat coconut milk");
+        buying();
         cooking();
         updates();
         suggestions();

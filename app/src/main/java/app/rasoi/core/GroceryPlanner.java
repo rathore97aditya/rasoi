@@ -29,8 +29,14 @@ public final class GroceryPlanner {
         public String category;
         public boolean ticked;
 
+        /** The same as a shop sells it, in its own base unit. 0 = no amount known. */
+        public double buy;
+        public String buyUnit = "";
+        /** A basic that was marked as running low. */
+        public boolean low;
+
         public String amount() {
-            return Units.format(need, unit);
+            return Units.format(buy, buyUnit);
         }
     }
 
@@ -111,6 +117,28 @@ public final class GroceryPlanner {
             if (byUnit.size() > 1 && vague != null && vague.qty == 0) byUnit.remove("");
         }
 
+        // "2 tomato" and "1 cup tomato" become one weight, so stock is only taken off once.
+        for (Map.Entry<String, Map<String, Sum>> e : need.entrySet()) {
+            Map<String, Sum> byUnit = e.getValue();
+            if (byUnit.size() < 2) continue;
+            double grams = 0;
+            for (Sum s : byUnit.values()) {
+                double one = Buy.grams(e.getKey(), s.unit);
+                if (one <= 0) {
+                    grams = -1;
+                    break;
+                }
+                grams += s.qty * one;
+            }
+            if (grams <= 0) continue;
+            Sum all = new Sum();
+            all.name = byUnit.values().iterator().next().name;
+            all.unit = "g";
+            all.qty = grams;
+            byUnit.clear();
+            byUnit.put("g", all);
+        }
+
         List<Item> pantry = store.pantry();
         Map<String, Double> cookedFromShopping = Cooking.shortfall(store, monday);
         List<Line> out = new ArrayList<Line>();
@@ -128,16 +156,32 @@ public final class GroceryPlanner {
                     have.put(unit, (before == null ? 0 : before) + Units.toBase(i.qty, i.unit));
                 }
             }
-            if (stocked) continue;
+            boolean basic = Staples.basic(e.getKey());
+            boolean low = basic && Staples.low(store, e.getKey());
+            if (basic && !low) continue;
+            if (stocked && !low) continue;
             for (Sum s : e.getValue().values()) {
                 double left = s.qty;
                 String note = "";
-                if (s.qty <= 0) {
+                // What is at home, in the recipe's unit where the two can be compared.
+                double at = 0;
+                String held = "";
+                for (Map.Entry<String, Double> h : have.entrySet()) {
+                    if (h.getValue() <= 0) continue;
+                    double from = Buy.grams(e.getKey(), h.getKey()), to = Buy.grams(e.getKey(), s.unit);
+                    if (h.getKey().equals(s.unit)) at += h.getValue();
+                    else if (from > 0 && to > 0) at += h.getValue() * from / to;
+                    else continue;
+                    if (held.isEmpty()) held = Units.format(h.getValue(), h.getKey());
+                }
+                if (low) {
+                    note = "running low";
+                } else if (s.qty <= 0 || Buy.loose(e.getKey())) {
                     if (hasAny(have)) continue;
-                } else if (have.containsKey(s.unit) && have.get(s.unit) > 0) {
-                    left = s.qty - have.get(s.unit);
+                } else if (at > 0) {
+                    left = s.qty - at;
                     if (left <= 1e-6) continue;
-                    note = Units.format(have.get(s.unit), s.unit) + " at home already taken off";
+                    note = held + " at home already taken off";
                 } else {
                     for (Map.Entry<String, Double> h : have.entrySet()) {
                         if (h.getValue() <= 0) continue;
@@ -152,6 +196,8 @@ public final class GroceryPlanner {
                 line.need = left;
                 line.note = note;
                 line.category = category(s.name);
+                line.low = low;
+                shop(line);
                 Double cooked = cookedFromShopping.get(line.key);
                 line.tickQty = left + (cooked == null ? 0 : cooked);
                 double bought = store.bought(monday, line.key);
@@ -164,10 +210,50 @@ public final class GroceryPlanner {
                 out.add(line);
             }
         }
+        // Basics marked low that no planned dish uses.
+        for (String name : Staples.marked(store)) {
+            if (need.containsKey(normalise(name))) continue;
+            Line line = new Line();
+            line.key = normalise(name) + "|";
+            line.name = name;
+            line.unit = "";
+            line.category = category(name);
+            line.low = true;
+            line.note = "running low";
+            shop(line);
+            out.add(line);
+        }
         Collections.sort(out, new Comparator<Line>() {
             public int compare(Line a, Line b) { return a.name.compareToIgnoreCase(b.name); }
         });
         return out;
+    }
+
+    private static void shop(Line line) {
+        Ingredient buy = Buy.amount(line.name, line.unit, line.need);
+        // Something that has run low is bought by the pack, whatever this week's spoonfuls add up to.
+        if (line.low) {
+            Ingredient pack = Packs.pack(line.name);
+            if (!Units.base(pack.unit).equals(buy.unit) || Units.toBase(pack.qty, pack.unit) > buy.qty) {
+                buy = new Ingredient(line.name, Units.toBase(pack.qty, pack.unit), Units.base(pack.unit));
+            }
+        }
+        line.buy = buy.qty;
+        line.buyUnit = buy.unit;
+    }
+
+    /** The basics the week's dishes use that are not marked low, so not on the list. */
+    public static List<String> assumed(Store store, String monday) {
+        Map<String, String> found = new java.util.TreeMap<String, String>();
+        for (PlanEntry p : store.plan(monday, Dates.plusDays(monday, 6))) {
+            if (p.recipeId.isEmpty() || Cooking.isCooked(store, p.id)) continue;
+            Recipe r = store.recipe(p.recipeId);
+            if (r == null) continue;
+            for (Ingredient i : r.ingredients) {
+                if (Staples.basic(i.name) && !Staples.low(store, i.name)) found.put(normalise(i.name), i.name.trim());
+            }
+        }
+        return new ArrayList<String>(found.values());
     }
 
     /** Plain text for WhatsApp and friends. Ticked lines are left out. */
@@ -179,7 +265,7 @@ public final class GroceryPlanner {
             for (Line l : lines) {
                 if (l.ticked || !l.category.equals(category)) continue;
                 part.append("- ").append(l.name);
-                if (l.need > 0) part.append(": ").append(l.amount());
+                if (!l.amount().isEmpty()) part.append(": ").append(l.amount());
                 part.append('\n');
             }
             for (Item x : store.extras()) {

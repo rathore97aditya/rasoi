@@ -10,6 +10,7 @@ import android.widget.TextView;
 import app.rasoi.core.Basket;
 import app.rasoi.core.Dates;
 import app.rasoi.core.GroceryPlanner;
+import app.rasoi.core.Staples;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.Item;
 import app.rasoi.core.Packs;
@@ -127,6 +128,7 @@ final class GroceryScreen {
             page.addView(ui.button("Plan meals", false, new View.OnClickListener() {
                 public void onClick(View v) { app.open(0); }
             }), p);
+            basics(page);
             return;
         }
 
@@ -138,7 +140,7 @@ final class GroceryScreen {
         toOrder.clear();
         for (String category : GroceryPlanner.CATEGORIES) {
             for (GroceryPlanner.Line line : lines) {
-                if (line.category.equals(category)) toOrder.put(line.name, line.need > 0 ? line.amount() : "");
+                if (line.category.equals(category)) toOrder.put(line.name, line.amount());
             }
             for (Item x : extras) {
                 if (GroceryPlanner.category(x.ingredient.name).equals(category)) {
@@ -164,7 +166,7 @@ final class GroceryScreen {
             LinearLayout card = ui.section(category);
             for (final GroceryPlanner.Line line : lines) {
                 if (!line.category.equals(category)) continue;
-                card.addView(line(order, line.name, line.need > 0 ? line.amount() : "", line.note, new Tick() {
+                card.addView(line(order, line.name, line.amount(), line.note, new Tick() {
                     public void run() throws org.json.JSONException {
                         Basket.tick(app.store, app.week, line);
                     }
@@ -199,6 +201,52 @@ final class GroceryScreen {
         } else {
             page.addView(first, Ui.match());
         }
+        basics(page);
+    }
+
+    private static boolean basicsOpen;
+
+    /** Salt, oil and spices this week's dishes use: taken to be at home until marked low. */
+    private void basics(final LinearLayout page) {
+        List<String> names = GroceryPlanner.assumed(app.store, app.week);
+        if (names.isEmpty()) return;
+        LinearLayout card = ui.section("Salt, oil & spices");
+        TextView open = ui.text(names.size() + " taken to be at home  " + (basicsOpen ? "▴" : "▾"), 13, Ui.MUTED);
+        open.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        open.setMinimumHeight(ui.dp(40));
+        open.setGravity(Gravity.CENTER_VERTICAL);
+        open.setFocusable(true);
+        open.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                basicsOpen = !basicsOpen;
+                app.redraw();
+            }
+        });
+        card.addView(open);
+        if (basicsOpen) {
+            for (final String name : names) {
+                LinearLayout row = ui.row();
+                row.setMinimumHeight(ui.dp(48));
+                row.addView(ui.text(name, 15, Ui.TEXT), Ui.weight());
+                TextView low = ui.button("Running low", false, new View.OnClickListener() {
+                    public void onClick(View v) { markLow(name, true); }
+                });
+                low.setContentDescription(name + " is running low");
+                row.addView(low, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+                card.addView(row);
+            }
+        }
+        page.addView(card);
+    }
+
+    private void markLow(String name, boolean low) {
+        try {
+            Staples.set(app.store, name, low);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        app.changed();
     }
 
     /** "−" below one pack takes the item off the list. */
@@ -245,7 +293,16 @@ final class GroceryScreen {
         // Only as wide as the name, so the magnifier sits beside it.
         words.addView(title, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
-        if (!note.isEmpty()) words.addView(ui.text(note, 11, Ui.MUTED));
+        if (note.equals("running low")) {
+            TextView undo = ui.text("running low · undo", 11, Ui.PRIMARY);
+            undo.setPadding(0, ui.dp(2), 0, ui.dp(4));
+            undo.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { markLow(name, false); }
+            });
+            words.addView(undo);
+        } else if (!note.isEmpty()) {
+            words.addView(ui.text(note, 11, Ui.MUTED));
+        }
         words.setBackground(ui.pressable(ui.fill(Ui.CARD, 12), 12));
         words.setContentDescription("search shops for " + name);
         words.setFocusable(true);

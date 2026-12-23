@@ -41,8 +41,30 @@ public final class Basket {
     public static void tick(Store store, String week, GroceryPlanner.Line line) throws JSONException {
         String id = free(store, "got:" + week + ":" + line.key + ":");
         // A line without an amount ("coriander") counts as one of it, as a typed item does.
-        double qty = line.need > 0 ? whole(line.need, line.unit) : 1;
-        JSONObject got = stock(store, id, line.name, line.need > 0 ? line.unit : "", qty);
+        // What was bought is the shop amount. A line without one ("salt") counts as one of it.
+        double qty = line.buy > 0 ? line.buy : 1;
+        String unit = line.buy > 0 ? line.buyUnit : "";
+        // Added to what is already kept, in its unit: 500 g of onion joins "3 onion" as five more.
+        String normal = GroceryPlanner.normalise(line.name), theirs = null;
+        for (Item item : store.pantry()) {
+            if (item.staple || !GroceryPlanner.normalise(item.ingredient.name).equals(normal)) continue;
+            String kept = Units.base(item.ingredient.unit);
+            if (kept.equals(unit)) {
+                theirs = null;
+                break;
+            }
+            if (Buy.grams(normal, kept) > 0 && Buy.grams(normal, unit) > 0) theirs = kept;
+        }
+        if (theirs != null) {
+            qty = qty * Buy.grams(normal, unit) / Buy.grams(normal, theirs);
+            unit = theirs;
+        }
+        qty = whole(qty, unit);
+        JSONObject got = stock(store, id, line.name, unit, qty);
+        if (line.low) {
+            got.put("low", true);
+            Staples.set(store, line.name, false);
+        }
         store.put(id, "got", got, false);
     }
 
@@ -175,6 +197,7 @@ public final class Basket {
         if (got == null) return;
         takeBack(store, g.id, got);
         store.delete(g.id);
+        if (got.optBoolean("low")) Staples.set(store, got.optString("name"), true);
         String extra = got.optString("extra");
         for (Item x : store.extras()) if (x.id.equals(extra)) store.saveExtra(x.id, x.ingredient, false);
     }
@@ -258,6 +281,7 @@ public final class Basket {
 
     /** Takes a bought item off the hand-added part of "To buy". */
     static void settleExtras(Store store, String name, String unit, double qty) throws JSONException {
+        Staples.set(store, name, false);
         String normal = GroceryPlanner.normalise(name);
         for (Item x : store.extras()) {
             Ingredient i = x.ingredient;
