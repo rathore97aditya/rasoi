@@ -67,15 +67,7 @@ texts() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || true
 grocery() { open 20; tapText "Grocery" || tapText "Grocery" || true; sleep 8; }
 grocery; shot g1-tobuy
 tap "search shops for " || true
-texts chooser; shot g2-chooser
-tapText "CHOOSE SHOPS" || tapText "Choose shops" || true
-shot g3-choose
-tapText "CANCEL" || true
-tap "search shops for " || true
-tapText "Blinkit\"" || true
-sleep 12; texts after; shot g4-opened
-$adb shell dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -2 || true
-$adb shell wm size 904x2316; $adb shell wm density 420; sleep 15; grocery; shot g5-fold-cover
+shot g2-chooser
 $adb logcat -d | grep -E "AndroidRuntime" | grep -E "E |FATAL" | head -20 || true
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt

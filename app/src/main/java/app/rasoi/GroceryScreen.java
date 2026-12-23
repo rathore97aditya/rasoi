@@ -214,7 +214,9 @@ final class GroceryScreen {
         look.setTint(Ui.MUTED);
         title.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, look, null);
         title.setCompoundDrawablePadding(ui.dp(5));
-        words.addView(title);
+        // Only as wide as the name, so the magnifier sits beside it.
+        words.addView(title, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
         if (!note.isEmpty()) words.addView(ui.text(note, 11, Ui.MUTED));
         words.setBackground(ui.pressable(ui.fill(Ui.CARD, 12), 12));
         words.setContentDescription("search shops for " + name);
