@@ -77,7 +77,7 @@ send() {
     $adb shell am start -W -n app.rasoi/.MainActivity
     sleep 12
     $adb shell am start -n app.rasoi/.MainActivity -a android.intent.action.SEND -t image/png \
-        --eu android.intent.extra.STREAM content://media/external/images/media/$id --grant-read-uri-permission
+        -d content://media/external/images/media/$id --eu android.intent.extra.STREAM content://media/external/images/media/$id --grant-read-uri-permission
     sleep 25
 }
 send bill; shot b1-bill
