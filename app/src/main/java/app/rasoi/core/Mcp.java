@@ -97,8 +97,12 @@ public final class Mcp {
             if (body.has("method") && !"initialize".equals(body.optString("method"))) {
                 c.setRequestProperty("MCP-Protocol-Version", version);
             }
+            // Streaming the body means Android can never quietly send a request a second time,
+            // which for an order would be a second order.
+            byte[] sent = body.toString().getBytes("UTF-8");
+            c.setFixedLengthStreamingMode(sent.length);
             try (OutputStream out = c.getOutputStream()) {
-                out.write(body.toString().getBytes("UTF-8"));
+                out.write(sent);
             }
             int code = c.getResponseCode();
             if (code < 200 || code >= 300) throw new Refused(code, "The shop's server answered " + code);

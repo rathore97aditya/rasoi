@@ -19,6 +19,9 @@ import java.util.List;
 
 /** One tab for shopping: "To buy" is what is missing, "At home" is what is in the kitchen. */
 final class GroceryScreen {
+    /** The list to buy as it was last drawn: item and amount. */
+    private final java.util.Map<String, String> toOrder = new java.util.LinkedHashMap<String, String>();
+
     private final MainActivity app;
     private final Ui ui;
 
@@ -55,9 +58,11 @@ final class GroceryScreen {
         under.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { show(Dates.weekStart(Dates.today())); }
         });
-        View share = ui.more(new String[] {"Share list", "Shops to search"}, new Ui.Picked() {
+        View share = ui.more(new String[] {"Share list", "Shops to search", "Order on Zepto (trial)"},
+                new Ui.Picked() {
             public void pick(int index) {
-                if (index == 1) ShopSearch.choose(app);
+                if (index == 2) new ZeptoOrderScreen(app, toOrder).start();
+                else if (index == 1) ShopSearch.choose(app);
                 else app.share("Grocery list", GroceryPlanner.shareText(app.store, app.week));
             }
         });
@@ -128,6 +133,20 @@ final class GroceryScreen {
         TextView hint = ui.text("Tap an item to search for it in a shop. Next is then in your notifications.", 12, Ui.MUTED);
         hint.setPadding(ui.dp(4), 0, 0, ui.dp(8));
         page.addView(hint);
+
+        // The same, with amounts, for a Zepto order.
+        toOrder.clear();
+        for (String category : GroceryPlanner.CATEGORIES) {
+            for (GroceryPlanner.Line line : lines) {
+                if (line.category.equals(category)) toOrder.put(line.name, line.need > 0 ? line.amount() : "");
+            }
+            for (Item x : extras) {
+                if (GroceryPlanner.category(x.ingredient.name).equals(category)) {
+                    toOrder.put(x.ingredient.name, Units.number(x.ingredient.qty <= 0 ? 1 : x.ingredient.qty)
+                            + (x.ingredient.unit.isEmpty() ? "" : " " + x.ingredient.unit));
+                }
+            }
+        }
 
         // In the order shown, for the shopping walk's Next button.
         final List<String> order = new ArrayList<String>();

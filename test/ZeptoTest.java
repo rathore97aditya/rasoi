@@ -15,6 +15,90 @@ public class ZeptoTest {
         if (!ok) throw new AssertionError(what);
     }
 
+    static int confirms() throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:8766/called").openConnection();
+        String called = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
+        return called.split(":confirm", -1).length - 1;
+    }
+
+    static void ordering(Mcp mcp, JSONArray tools) throws Exception {
+        List<ZeptoOrder.Address> places = ZeptoOrder.addresses(mcp, tools, null);
+        check(places.size() == 3 && places.get(0).label.equals("Home") && places.get(0).text.startsWith("Flat 9")
+                && places.get(1).id.startsWith("22222222"), "addresses read from Zepto's summary");
+        ZeptoOrder.Address home = places.get(0);
+        final StringBuilder noted = new StringBuilder();
+        ZeptoOrder.Notes notes = new ZeptoOrder.Notes() {
+            public void answered(String tool, String layout) {
+                noted.append(tool).append(' ').append(layout).append('\n');
+            }
+        };
+        ZeptoOrder.choose(mcp, tools, home, notes);
+        List<ZeptoOrder.Match> found = ZeptoOrder.search(mcp, tools,
+                java.util.Arrays.asList("milk", "onion", "dragonfruit"), notes);
+        check(found.size() == 3 && found.get(0).products.size() == 2 && found.get(2).products.isEmpty(),
+                "products found, sold out left off");
+        check(found.get(0).product().describe().equals("Amul Taaza Toned Milk, 500 ml · ₹29"),
+                found.get(0).product().describe());
+        check(!found.get(2).wanted(), "nothing to want");
+        found.get(0).packs = 2;
+        ZeptoOrder.fill(mcp, tools, "device-1", found, notes);
+        ZeptoOrder.Payments ways = ZeptoOrder.payments(mcp, tools, notes);
+        check(ways.offered.size() == 2, "cash and online");
+        ZeptoOrder.Preview preview = ZeptoOrder.preview(mcp, tools, ZeptoOrder.COD, home, notes);
+        check(preview.total == 108 && preview.text.contains("Handling fee"), "total to pay, not the item total");
+        check(confirms() == 0, "a preview orders nothing");
+        check(!noted.toString().contains("Amul") && !noted.toString().contains("Made Up")
+                && noted.toString().contains("sellingPrice"), "notes keep the layout only");
+
+        ZeptoOrder.Placed placed = ZeptoOrder.place(mcp, tools, ZeptoOrder.COD, home, notes);
+        check(placed.orderId.startsWith("ORD") && placed.payLink.isEmpty() && confirms() == 1, "placed once");
+        ZeptoOrder.Placed online = ZeptoOrder.place(mcp, tools, ZeptoOrder.ONLINE, home, notes);
+        check(online.payLink.equals("https://pay.example/" + online.orderId) && confirms() == 2, online.payLink);
+
+        ZeptoOrder.choose(mcp, tools, places.get(2), null);
+        boolean said = false;
+        try {
+            ZeptoOrder.place(mcp, tools, ZeptoOrder.COD, places.get(2), null);
+        } catch (ZeptoOrder.NotPlaced e) {
+            said = e.getMessage().contains("closed");
+        }
+        check(said && confirms() == 3, "a refusal is told apart");
+
+        ZeptoOrder.choose(mcp, tools, places.get(1), null);
+        boolean lost = false;
+        try {
+            ZeptoOrder.place(mcp, tools, ZeptoOrder.COD, places.get(1), null);
+        } catch (ZeptoOrder.NotPlaced e) {
+            throw new AssertionError("a dropped line is not a refusal");
+        } catch (java.io.IOException e) {
+            lost = true;
+        }
+        Thread.sleep(1500);
+        check(lost && confirms() == 4, "a dropped line is never sent again: " + confirms());
+
+        boolean kept = false;
+        try {
+            ZeptoOrder.place(mcp, tools, "create_wallet_order", home, null);
+        } catch (java.io.IOException e) {
+            kept = e.getMessage().contains("does not use");
+        }
+        check(kept && confirms() == 4, "wallet is never used");
+
+        ZeptoOrder.choose(mcp, tools, home, null);
+        found.get(0).packs = 10;
+        ZeptoOrder.fill(mcp, tools, "device-1", found, null);
+        check(ZeptoOrder.payments(mcp, tools, null).offered.equals(java.util.Arrays.asList(ZeptoOrder.ONLINE)),
+                "cash ruled out by Zepto is not offered");
+        boolean stopped = false;
+        try {
+            ZeptoOrder.fill(mcp, tools, "device-1",
+                    ZeptoOrder.search(mcp, tools, java.util.Arrays.asList("onion", "ghost"), null), null);
+        } catch (java.io.IOException e) {
+            stopped = e.getMessage().contains("ghost");
+        }
+        check(stopped, "a cart that differs stops the order");
+    }
+
     public static void main(String[] args) throws Exception {
         ShopAuth auth = new ShopAuth(SERVER);
         JSONObject meta = auth.discover();
@@ -87,10 +171,10 @@ public class ZeptoTest {
         check(Zepto.imported(store, "o-1"), "marked");
 
         String report = ZeptoReport.build(mcp, tools);
-        for (String secret : new String[] {"Made Up", "Gurugram", "122001", "9000000001", "abc-123"}) {
+        for (String secret : new String[] {"Made Up", "Gurugram", "122001", "9000000001", "Nowhere", "11111111-1111"}) {
             check(!report.contains(secret), "report leaks " + secret);
         }
-        check(report.contains("create_order") && report.contains("Amul Gold Milk") && report.contains("AddressId:"),
+        check(report.contains("create_order") && report.contains("Amul Gold Milk") && report.contains("IDs:"),
                 "report shows tools and layouts");
         ZeptoReport.save(store, report);
         check(store.save().contains("zreport:0"), "saved");
@@ -101,6 +185,7 @@ public class ZeptoTest {
         check(!called.contains("create_order") && !called.contains("cart\"") || called.contains("view_cart"),
                 "read only");
         check(!called.contains("create_order") && !called.contains("update_cart"), "never orders or fills a cart");
+        ordering(mcp, tools);
         System.out.println("ZeptoTest: " + checks + " checks passed");
     }
 }

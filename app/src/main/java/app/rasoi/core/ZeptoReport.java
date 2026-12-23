@@ -123,7 +123,7 @@ public final class ZeptoReport {
         return out.toString();
     }
 
-    private static Object shape(Object o, int depth) throws JSONException {
+    static Object shape(Object o, int depth) throws JSONException {
         if (depth > 8) return "...";
         if (o instanceof JSONObject) {
             JSONObject x = (JSONObject) o, out = new JSONObject();

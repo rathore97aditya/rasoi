@@ -11,7 +11,36 @@ const tools = [
   { name: 'list_saved_addresses', inputSchema: { type: 'object', properties: {} } },
   { name: 'view_cart', inputSchema: { type: 'object', properties: {} } },
   { name: 'create_order', inputSchema: { type: 'object', properties: { confirmOrder: { type: 'boolean' } } } },
+  { name: 'create_online_payment_order', inputSchema: { type: 'object', properties: { confirmOrder: { type: 'boolean' } } } },
+  { name: 'create_wallet_order', inputSchema: { type: 'object', properties: { confirmOrder: { type: 'boolean' } } } },
+  { name: 'select_saved_address', inputSchema: { type: 'object', properties: { addressId: { type: 'string' } }, required: ['addressId'] } },
+  { name: 'update_cart', inputSchema: { type: 'object', properties: {} } },
+  { name: 'get_payment_methods', inputSchema: { type: 'object', properties: {} } },
 ];
+// Ordering, after an address is picked. Three made-up addresses: one works, one hangs up just as the
+// order is placed, one refuses it.
+const places = { Home: '11111111-1111-1111-1111-111111111111', Dropped: '22222222-2222-2222-2222-222222222222', Closed: '33333333-3333-3333-3333-333333333333' };
+const addressSummary = 'Here are 3 saved address(es):\n\n1. Home: Flat 9, Made Up Tower, Gurugram 122001\n2. Dropped: 1 Nowhere Lane, Gurugram 122001\n3. Closed: 2 Nowhere Lane, Gurugram 122001\n\n---\n[SYSTEM NOTE: use the ids.]\n\nAddress IDs:\n' +
+  Object.keys(places).map((n, i) => (i + 1) + '. "' + n + '" → ID: ' + places[n]).join('\n');
+let at = null, cart = [], orderNo = 0;
+const catalog = {
+  milk: [['v-milk', 'Amul Taaza Toned Milk', '500 ml', 2900], ['v-gold', 'Amul Gold Milk', '1 L', 7200], ['v-old', 'Sold Out Milk', '1 L', 100, true]],
+  onion: [['v-onion', 'Fresh Onion', '1 kg', 4500]], capsicum: [['v-caps', 'Green Capsicum', '250 g', 2500]],
+  carrot: [['v-carrot', 'Carrot', '500 g', 3300]], paneer: [['v-paneer', 'Fresh Paneer', '200 g', 9500]],
+  ghost: [['v-ghost', 'Ghost Item', '1 pc', 1000]],
+};
+const found = q => ({ products: (catalog[q] || []).map(p => ({ productVariantId: p[0], storeProductId: 's-' + p[0], name: p[1], formattedPacksize: p[2], sellingPrice: p[3], outOfStock: !!p[4] })) });
+const structured = (o, text) => ({ content: [{ type: 'text', text: text || JSON.stringify(o) }], structuredContent: o });
+const refuse = text => ({ isError: true, content: [{ type: 'text', text }] });
+const toPay = () => cart.reduce((sum, c) => { const p = Object.values(catalog).flat().find(p => p[0] === c.productVariantId); return sum + p[3] * c.quantity; }, 0) / 100;
+function order(args, online) {
+  if (!at) return refuse('Error: Store context missing.');
+  if (!cart.length) return refuse('Error: Cart is empty');
+  if (!args.confirmOrder) return { content: [{ type: 'text', text: 'Cart preview\nItem total: ₹' + toPay() + '\nHandling fee: ₹5\nTo pay: ₹' + (toPay() + 5) }] };
+  if (at === places.Closed) return refuse('Error: The store is closed right now');
+  const id = 'ORD' + (10000 + ++orderNo);
+  return structured(online ? { orderId: id, paymentLink: 'https://pay.example/' + id } : { orderId: id, status: 'PLACED' }, 'Order placed. Order ID: ' + id + (online ? '. Pay here: https://pay.example/' + id : ''));
+}
 // Laid out as Zepto really answers; every name and number is made up.
 const items = [
   { productName: 'Amul Taaza Toned Milk', packsize: '1 pack (500 ml)', quantityOrdered: 2, quantityFulfilled: 2, unitSellingPrice: 2900 },
@@ -33,7 +62,15 @@ function answer(name, args) {
     if (args.orderId !== 'o-1') return { isError: true, content: [{ type: 'text', text: 'No such order' }] };
     return { content: [{ type: 'text', text: 'Order detail' }], structuredContent: { orderId: 'o-1', id: 'o-1', code: 'AAA111', placedTime: '2026-12-20T08:00:00Z', userPhone: '9000000001', userAddressFormatted: 'Flat 9, Made Up Tower, Gurugram 122001', shipments: [{ status: 'DELIVERED', products: items }], billSummary: { itemTotal: 30200 } } };
   }
-  if (name === 'list_saved_addresses') return { content: [{ type: 'text', text: 'Home: Flat 9, Made Up Tower, Gurugram 122001\nAddressId: abc-123' }] };
+  if (name === 'list_saved_addresses') return structured({ summary: addressSummary }, addressSummary);
+  if (name === 'select_saved_address') { at = args.addressId; return structured({ ok: true }); }
+  if (name === 'search_products' && at) return structured(found(args.query));
+  // The stand-in's cart quietly loses "Ghost Item", as a shop might an item that has just run out.
+  if (name === 'update_cart') { cart = args.cartItems.filter(c => c.productVariantId !== 'v-ghost'); return structured({ ok: true }); }
+  if (name === 'view_cart' && at) return structured({ items: cart, isEmpty: !cart.length, totalItems: cart.length });
+  if (name === 'get_payment_methods' && at) return structured({ methods: [{ type: 'COD', available: cart.reduce((n, c) => n + c.quantity, 0) < 10 }, { type: 'ONLINE', available: true }] }, 'You can pay by cash on delivery or online.');
+  if (name === 'create_order') return order(args, false);
+  if (name === 'create_online_payment_order') return order(args, true);
   if (name === 'search_products') return { content: [{ type: 'text', text: '1. Amul Gold Milk 1 L - ₹72 (id: p-1)' }] };
   return { content: [{ type: 'text', text: 'Nothing here' }] };
 }
@@ -77,7 +114,13 @@ http.createServer(async (req, res) => {
     if (m.method === 'notifications/initialized') { res.writeHead(202); return res.end(); }
     let result;
     if (m.method === 'tools/list') result = { tools };
-    else { called.push(m.params.name); result = answer(m.params.name, m.params.arguments || {}); }
+    else {
+      const a = m.params.arguments || {};
+      called.push(m.params.name + (a.confirmOrder ? ':confirm' : ''));
+      // The line drops after the order has reached the shop.
+      if (a.confirmOrder && at === places.Dropped) return res.socket.destroy();
+      result = answer(m.params.name, a);
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.write('event: message\ndata: ' + JSON.stringify({ jsonrpc: '2.0', method: 'notifications/progress', params: {} }) + '\n\n');
     return res.write('event: message\ndata: ' + JSON.stringify({ jsonrpc: '2.0', id: m.id, result }) + '\n\n');

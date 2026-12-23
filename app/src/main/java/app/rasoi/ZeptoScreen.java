@@ -209,16 +209,16 @@ final class ZeptoScreen {
 
     // ---- talking to Zepto ----
 
-    private interface Job<T> {
+    interface Job<T> {
         T run(Mcp mcp, JSONArray tools) throws Exception;
     }
 
-    private interface Then<T> {
+    interface Then<T> {
         void done(T result) throws Exception;
     }
 
     /** Runs a job off the screen thread, renewing the token once if Zepto says it has run out. */
-    private <T> void ask(String title, final Job<T> job, final Then<T> then) {
+    <T> void ask(String title, final Job<T> job, final Then<T> then) {
         final boolean[] dropped = {false};
         final AlertDialog wait = busy(title, new Runnable() {
             public void run() { dropped[0] = true; }
@@ -269,7 +269,7 @@ final class ZeptoScreen {
         }).start();
     }
 
-    private <T> T once(Job<T> job) throws Exception {
+    <T> T once(Job<T> job) throws Exception {
         Mcp mcp = new Mcp(Zepto.SERVER, secrets(app).getString("zepto.access", ""));
         mcp.start();
         return job.run(mcp, mcp.tools());
@@ -398,7 +398,7 @@ final class ZeptoScreen {
                 + "\n\nYour data is unchanged. Sharing the invoice PDF to Rasoi still works.");
     }
 
-    private static String why(Exception e) {
+    static String why(Exception e) {
         String m = e.getMessage();
         if (e instanceof java.net.UnknownHostException) return "No internet, or Zepto's server cannot be found.";
         return m == null || m.isEmpty() ? "Something went wrong (" + e.getClass().getSimpleName() + ")." : m;
