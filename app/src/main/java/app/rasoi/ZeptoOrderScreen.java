@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -288,24 +289,35 @@ final class ZeptoOrderScreen {
 
     private void confirm(final ZeptoOrder.Address to, List<ZeptoOrder.Match> matches, final String way,
             final ZeptoOrder.Preview preview) {
-        StringBuilder s = new StringBuilder("Deliver to: ").append(to.label);
-        if (!to.text.isEmpty()) s.append(", ").append(to.text);
-        s.append("\nPayment: ").append(name(way)).append("\n\n");
-        for (ZeptoOrder.Match m : matches) {
-            if (m.wanted()) s.append(m.packs).append(" × ").append(m.product().describe()).append('\n');
-        }
-        s.append("\nZepto's summary:\n").append(preview.text);
         final boolean known = preview.total > 0;
-        if (known) {
-            s.append("\n\nTo pay: ").append(ZeptoOrder.rupees(preview.total))
-                    .append("\nRasoi cannot cancel an order once placed.");
-        } else {
-            s.append("\n\nRasoi could not read the total, so it will not place this order. Order in the Zepto "
-                    + "app instead, and tell Claude.");
-        }
-        TextView words = ui.text(s.toString(), 14, Ui.TEXT);
         LinearLayout body = body();
-        body.addView(words);
+        for (ZeptoOrder.Match m : matches) {
+            if (!m.wanted()) continue;
+            ZeptoOrder.Product p = m.product();
+            String detail = m.packs + (m.packs == 1 ? " pack" : " packs");
+            if (!p.pack.isEmpty()) detail = p.pack + " · " + detail;
+            if (p.price >= 0 && m.packs > 1) detail += " × " + ZeptoOrder.rupees(p.price);
+            body.addView(line(p.name, detail, p.price < 0 ? "" : ZeptoOrder.rupees(p.price * m.packs)));
+        }
+        body.addView(rule());
+        String toPay = known ? ZeptoOrder.rupees(preview.total) : "";
+        summary(body, preview.text, toPay);
+        if (known) {
+            LinearLayout pay = ui.row();
+            pay.setBackground(ui.fill(Ui.TINT, 14));
+            pay.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
+            pay.addView(ui.medium("To pay", 18, Ui.ON_TINT), Ui.weight());
+            pay.addView(ui.medium(toPay, 20, Ui.ON_TINT));
+            LinearLayout.LayoutParams p = Ui.match();
+            p.setMargins(0, ui.dp(10), 0, ui.dp(6));
+            body.addView(pay, p);
+        } else {
+            body.addView(note("Rasoi could not read the total, so it will not place this order. Order in the "
+                    + "Zepto app instead, and tell Claude.", 14, Ui.TEXT));
+        }
+        body.addView(line("Deliver to: " + to.label, to.text, ""));
+        body.addView(line("Payment: " + name(way), "", ""));
+        if (known) body.addView(note("Rasoi cannot cancel an order once placed.", 13, Ui.TEXT));
         AlertDialog.Builder b = dialog(known ? "Place this order?" : "No total", body)
                 .setNegativeButton(known ? "Cancel" : "Close", null);
         if (known) {
@@ -364,8 +376,10 @@ final class ZeptoOrderScreen {
 
     private void placed(final ZeptoOrder.Placed done) {
         LinearLayout body = body();
-        body.addView(ui.text("Order " + done.orderId + "\n\n" + done.text
-                + "\n\nWhen it arrives, bring it into At home from Zepto orders. To change or cancel it, use "
+        body.addView(line("Order " + done.orderId, "", ""));
+        body.addView(rule());
+        summary(body, done.text, "");
+        body.addView(note("When it arrives, bring it into At home from Zepto orders. To change or cancel it, use "
                 + "the Zepto app or Zepto's support.", 14, Ui.TEXT));
         AlertDialog.Builder b = dialog(done.payLink.isEmpty() ? "Order placed" : "Order placed: pay now", body)
                 .setNegativeButton("Close", null);
@@ -420,6 +434,57 @@ final class ZeptoOrderScreen {
     }
 
     // ---- small helpers ----
+
+    /** What it is with a quiet line under it, and an amount on the right; either may be empty. */
+    private LinearLayout line(String title, String detail, String amount) {
+        LinearLayout row = ui.row();
+        row.setGravity(Gravity.TOP);
+        row.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        LinearLayout words = ui.column();
+        words.addView(ui.medium(title, 14, Ui.TEXT));
+        if (!detail.isEmpty()) words.addView(ui.text(detail, 12, Ui.MUTED));
+        row.addView(words, Ui.weight());
+        if (!amount.isEmpty()) row.addView(amount(amount, Ui.TEXT));
+        return row;
+    }
+
+    private TextView amount(String amount, int color) {
+        TextView t = ui.medium(amount, 14, color);
+        t.setPadding(ui.dp(12), 0, 0, 0);
+        return t;
+    }
+
+    private View rule() {
+        View v = new View(app);
+        v.setBackgroundColor(Ui.OUTLINE);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                Math.max(1, ui.dp(1)));
+        p.setMargins(0, ui.dp(6), 0, ui.dp(6));
+        v.setLayoutParams(p);
+        return v;
+    }
+
+    private TextView note(String words, int sp, int color) {
+        TextView t = ui.text(words, sp, color);
+        t.setPadding(0, ui.dp(6), 0, ui.dp(6));
+        return t;
+    }
+
+    /** Zepto's bill lines, then all else it said; its own "To pay" is left to the large one, if the same. */
+    private void summary(LinearLayout body, String text, String toPay) {
+        ZeptoOrder.Bill bill = ZeptoOrder.bill(text);
+        for (String[] b : bill.lines) {
+            if (b[0].equalsIgnoreCase("To pay") && b[1].replace(",", "").equals(toPay)) continue;
+            LinearLayout row = ui.row();
+            row.setPadding(0, ui.dp(3), 0, ui.dp(3));
+            row.addView(ui.text(b[0], 14, Ui.MUTED), Ui.weight());
+            row.addView(amount(b[1], Ui.TEXT));
+            body.addView(row);
+        }
+        if (!bill.rest.isEmpty()) {
+            body.addView(note("Zepto says:\n" + android.text.TextUtils.join("\n", bill.rest), 12, Ui.MUTED));
+        }
+    }
 
     private LinearLayout body() {
         LinearLayout body = ui.column();

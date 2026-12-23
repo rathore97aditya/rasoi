@@ -46,6 +46,9 @@ public class ZeptoTest {
         check(ways.offered.size() == 2, "cash and online");
         ZeptoOrder.Preview preview = ZeptoOrder.preview(mcp, tools, ZeptoOrder.COD, home, notes);
         check(preview.total == 108 && preview.text.contains("Handling fee"), "total to pay, not the item total");
+        ZeptoOrder.Bill bill = ZeptoOrder.bill(preview.text);
+        check(bill.lines.size() == 3 && bill.lines.get(2)[1].equals(ZeptoOrder.rupees(preview.total))
+                && bill.rest.size() == 1, "the preview as bill lines");
         check(confirms() == 0, "a preview orders nothing");
         check(!noted.toString().contains("Amul") && !noted.toString().contains("Made Up")
                 && noted.toString().contains("sellingPrice"), "notes keep the layout only");

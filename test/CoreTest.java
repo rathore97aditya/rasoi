@@ -1202,6 +1202,20 @@ public class CoreTest {
         check(!Walk.from("zepto", Arrays.asList("a"), "b").more(), "walk of one unknown item");
     }
 
+    static void bill() {
+        ZeptoOrder.Bill b = ZeptoOrder.bill("Cart preview\n\nItem total: ₹1,108.50\n- **Handling fee:** Rs. 5\r\n"
+                + "discount: -₹20\nCoupon: ₹-15\nDelivery fee: FREE\nSmall cart fee: ₹20 ₹0\n"
+                + "1. Milk - ₹72\nArrives by 10:30: ₹5\n**To pay: ₹1,078.50**\nSee https://zepto.example/a");
+        StringBuilder s = new StringBuilder();
+        for (String[] l : b.lines) s.append(l[0]).append('=').append(l[1]).append(';');
+        check(s.toString().equals("Item total=₹1,108.50;Handling fee=₹5;Discount=−₹20;Coupon=−₹15;"
+                + "To pay=₹1,078.50;"), "bill lines: " + s);
+        check(b.rest.equals(java.util.Arrays.asList("Cart preview", "Delivery fee: FREE", "Small cart fee: ₹20 ₹0",
+                "1. Milk - ₹72", "Arrives by 10:30: ₹5", "See https://zepto.example/a")), "the rest: " + b.rest);
+        ZeptoOrder.Bill none = ZeptoOrder.bill("");
+        check(none.lines.isEmpty() && none.rest.isEmpty(), "no words, no bill");
+    }
+
     public static void main(String[] args) throws Exception {
         household();
         units();
@@ -1308,6 +1322,7 @@ public class CoreTest {
         soaking();
         nutrition();
         shops();
+        bill();
         gemini();
         invoices();
         pictures();

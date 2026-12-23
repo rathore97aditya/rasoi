@@ -378,6 +378,36 @@ public final class ZeptoOrder {
         return new Preview(readable(result), total(result));
     }
 
+    /** Zepto's words about the money, taken apart for the screen; no line is dropped. */
+    public static final class Bill {
+        /** Label and amount, like "Handling fee" and "₹5", in Zepto's order. */
+        public final List<String[]> lines = new ArrayList<String[]>();
+        /** Every other line that is not empty, as Zepto wrote it. */
+        public final List<String> rest = new ArrayList<String>();
+    }
+
+    private static final Pattern BILL = Pattern.compile("^(?:[-*•]\\s+)?\\**\\s*([^:₹*]*\\p{L}[^:₹*]*?)\\s*\\**\\s*:"
+            + "\\s*\\**\\s*([-−–+]?)\\s*(?:₹|Rs\\.?|INR)\\s*([-−–]?)\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)\\s*\\**$",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Only a line that is nothing but "Label: ₹amount" becomes a bill line; for showing, never for deciding. */
+    public static Bill bill(String text) {
+        Bill out = new Bill();
+        for (String raw : text.split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            Matcher m = BILL.matcher(line);
+            if (!m.matches()) {
+                out.rest.add(line);
+                continue;
+            }
+            String label = m.group(1), sign = m.group(2).isEmpty() ? m.group(3) : m.group(2);
+            out.lines.add(new String[] {label.substring(0, 1).toUpperCase(Locale.US) + label.substring(1),
+                    (sign.isEmpty() || sign.equals("+") ? sign : "−") + "₹" + m.group(4)});
+        }
+        return out;
+    }
+
     private static String only(String way) throws IOException {
         if (!COD.equals(way) && !ONLINE.equals(way)) throw new IOException("Rasoi does not use " + way);
         return way;
