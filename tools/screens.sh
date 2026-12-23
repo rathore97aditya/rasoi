@@ -68,7 +68,7 @@ open 25
 tapText "Sync" || true
 tapText "Home screen widget" || true
 texts pin; shot w1-ask
-tapText "Add automatically" || tapText "Add to home screen" || tapText "Add to Home screen" || true
+tapText "Add to home screen\"" || true
 $adb shell input keyevent KEYCODE_HOME; sleep 8
 texts home; shot w2-phone
 $adb shell wm size 1812x2176; $adb shell wm density 420; sleep 15; $adb shell input keyevent KEYCODE_HOME; sleep 6
@@ -77,14 +77,15 @@ $adb shell wm size 2800x1752; $adb shell wm density 340; sleep 15; $adb shell in
 shot w4-tablet
 $adb shell wm size 1080x2340; $adb shell wm density 440; sleep 15
 open 15
-tapText "Paneer bhurji\"" || true
+tapText "Poha\"" || true
 texts menu
 tapText "Nutrition\"" || true
 shot n1-portions
 tapText "OK\"" || true
 tapText "Recipes" || true
+$adb shell input swipe 540 1800 540 800 500; sleep 4
 tapText "Dal tadka\"" || true
-sleep 3; $adb shell input swipe 540 1900 540 700 500; sleep 4
+sleep 3; $adb shell input swipe 540 1900 540 500 500; sleep 4
 shot n2-recipe
 $adb logcat -d | grep -E "AndroidRuntime" | grep -E "E |FATAL" | head -20 || true
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
