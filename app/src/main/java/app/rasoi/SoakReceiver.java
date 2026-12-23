@@ -31,6 +31,7 @@ public class SoakReceiver extends BroadcastReceiver {
                     Log.e("Rasoi", "Reminder failed", e);
                 } finally {
                     Reminders.schedule(c);
+                    Widget.refresh(c);
                     pending.finish();
                 }
             }

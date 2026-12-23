@@ -240,6 +240,7 @@ public class MainActivity extends Activity {
         super.onPause();
         handler.removeCallbacks(periodic);
         updater.pause();
+        Widget.refresh(this);
         if (unsynced) {
             handler.removeCallbacks(delayedSync);
             sync(false);
@@ -444,6 +445,7 @@ public class MainActivity extends Activity {
                 out.getFD().sync();
             }
             if (!tmp.renameTo(file)) throw new IOException("rename failed");
+            Widget.refresh(this);
         } catch (Exception e) {
             Log.e("Rasoi", "Could not save", e);
             toast("Could not save: " + e.getMessage());

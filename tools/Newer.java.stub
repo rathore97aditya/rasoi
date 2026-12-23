@@ -9,6 +9,10 @@ final class Newer {
 
     static void notify(Context c, int id, String title, String text, PendingIntent open) { }
 
+    static boolean pinWidget(Context c) {
+        return false;
+    }
+
     static boolean canNotify(Context c) {
         return false;
     }

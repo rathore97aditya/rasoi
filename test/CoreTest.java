@@ -1074,6 +1074,54 @@ public class CoreTest {
         Household.setNames(s, "A", "B");
         Household.setEaters(s, tue, "D", Household.NOBODY);
         check(Soak.on(s, "2026-12-21").isEmpty(), "nobody at home");
+
+        // The widget: next meal with its sides, and tonight's soaking.
+        Store w = new Store();
+        Seed.apply(w);
+        plan(w, "2026-12-21", "D", "seed-dal", 2);
+        plan(w, "2026-12-21", "D", "seed-side-curd", 2);
+        plan(w, "2026-12-22", "L", "seed-rajma", 2);
+        Glance g = Glance.of(w, "2026-12-21", 18);
+        check(g.when.equals("Dinner today") && g.dishes.equals("Dal tadka\nwith Curd")
+                && g.soak.equals("Tonight: soak rajma"), "glance: " + g.when + " / " + g.dishes + " / " + g.soak);
+        g = Glance.of(w, "2026-12-21", 23);
+        check(g.when.equals("Breakfast tomorrow") && g.dishes.equals("Nothing planned yet"),
+                "glance late: " + g.when + " / " + g.dishes);
+    }
+
+    static void nutrition() throws Exception {
+        Store s = new Store();
+        Seed.apply(s);
+        Nutrition.Result dal = Nutrition.serving(s.recipe("seed-dal"));
+        check(dal.known() && dal.left.isEmpty() && dal.kcal > 400 && dal.kcal < 500, "dal " + dal.say() + dal.left);
+        for (Recipe r : s.recipes()) {
+            Nutrition.Result n = Nutrition.of(r);
+            check(n.left.isEmpty(), r.name + " not counted: " + n.left);
+            check(n.known() || r.name.equals("Fruit"), "no estimate for " + r.name);
+        }
+        // 100 g of raw rice is the table's figure; a cup of poha flakes weighs far less than one of rice.
+        Recipe r = new Recipe();
+        r.name = "t";
+        r.servings = 1;
+        r.ingredients = IngredientParser.parseAll("100 g rice\nsalt\n2 sprigs tamarind");
+        Nutrition.Result n = Nutrition.of(r);
+        check(Math.abs(n.kcal - 365) < 0.01 && n.left.size() == 1, "rice " + n.kcal + n.left);
+        r.ingredients = IngredientParser.parseAll("1 cup poha\n200 ml coconut milk\n2 red onion");
+        n = Nutrition.of(r);
+        check(Math.abs(n.kcal - (365 * 0.8 + 40 * 2)) < 0.01 && n.left.toString().equals("[coconut milk]"),
+                "mixed " + n.kcal + n.left);
+
+        Household.setNames(s, "A", "B");
+        plan(s, "2026-12-21", "L", "seed-dal", 2);
+        plan(s, "2026-12-21", "L", "seed-roti", 2);
+        PlanEntry dish = null;
+        for (PlanEntry e : s.plan("2026-12-21", "2026-12-21")) if (e.recipeId.equals("seed-dal")) dish = e;
+        Recipe d = s.recipe("seed-dal");
+        String report = Nutrition.report(s, dish, d, "lunch", "person:1");
+        check(report.startsWith("You, 2 katoris\n") && report.contains("\n\nB, 2 katoris\n")
+                && report.contains("All of lunch\nYou: ") && report.endsWith(Nutrition.NOTE), report);
+        // One person's two katoris are one serving of the recipe.
+        check(Math.abs(Nutrition.portion(s, dish, "person:1", d).kcal - dal.kcal) < 0.01, "portion");
     }
 
     public static void main(String[] args) throws Exception {
@@ -1177,6 +1225,7 @@ public class CoreTest {
         suggestions();
         shopping();
         soaking();
+        nutrition();
         gemini();
         invoices();
         pictures();

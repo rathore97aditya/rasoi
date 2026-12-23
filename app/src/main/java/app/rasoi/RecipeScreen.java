@@ -19,6 +19,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import app.rasoi.core.Nutrition;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
 import app.rasoi.core.Recipe;
@@ -195,6 +196,19 @@ final class RecipeScreen {
             line.addView(app.images.tile(i.name, 10), tile);
             line.addView(ui.text(IngredientParser.format(i), 15, Ui.TEXT), Ui.weight());
             sheet.body.addView(line);
+        }
+        Nutrition.Result nutrition = Nutrition.serving(r);
+        if (nutrition.known()) {
+            sheet.body.addView(ui.heading("Nutrition per serving (estimate)"));
+            LinearLayout box = ui.column();
+            box.setBackground(ui.fill(Ui.CARD, 14));
+            box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+            box.addView(ui.medium(nutrition.say(), 14, Ui.TEXT));
+            String left = Nutrition.leftOut(nutrition);
+            TextView note = ui.text((left.isEmpty() ? "" : left + " ") + Nutrition.NOTE, 12, Ui.MUTED);
+            note.setPadding(0, ui.dp(4), 0, 0);
+            box.addView(note);
+            sheet.body.addView(box, Ui.match());
         }
         if (!r.method.isEmpty()) {
             sheet.body.addView(ui.heading("Method"));
