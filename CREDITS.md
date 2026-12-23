@@ -1,0 +1,77 @@
+Pictures of built-in dishes, from Wikimedia Commons, resized. Each under its author's licence.
+
+- e2cc3ba774dea1b6.jpg (Aglio olio): Spaghetti_aglio_olio_e_peperoncino_by_matsuyuki_retouched.jp…, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Aglio_e_olio.jpg
+- a4b668c22fd3ebd3.jpg (Aloo gobi): Paul Goyette, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Aloo_gobi.jpg
+- 0428c01ecbfce9f2.jpg (Aloo paratha with curd): Marajozkee, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Aloor_paratha.jpg
+- a2f809d81465244f.jpg (Aloo pyaaz lachha paratha): Nithyasrm, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Triangle_paratha_%28cropped%29.JPG
+- 9728ffcf106681e3.jpg (Aloo sandwich): Ganesh Mohan T, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Vegetable_Sandwich_2.jpg
+- 04202debee633b98.jpg (Appe): Thamizhpparithi Maari, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Aesthetic_Paniyaram_of_Salem.jpg
+- 45dda42538b78589.jpg (Avocado toast): Bex Walton from London, England, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Avocado_toast_at_Voyager_Espresso_%2833134505776%29.jpg
+- ba21f8d7be4e1634.jpg (Baingan bharta): Dheerajk88, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Baigan_Bharta_from_Nagpur.JPG
+- cd1988861a65b39c.jpg (Bambino vermicelli): Srujanabotcha, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Traditional_Vermicelli_Upma_%28Semiya_Upma%29_with_Fresh_Vegetables.jpg
+- fc25f9cb2e882d57.jpg (Besan chilla): Mdsmds0, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Gram_flour_Chilla_%28Besan_ka_Cheela%29.JPG
+- 4b5981d4263895b6.jpg (Bhindi): Monali.mishra, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Bhindi_Masala.jpg
+- 39b1fe4a11a2a4d8.jpg (Biryani pulao): Dev Jadiya, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Homemade_Indian_vegetarian_vegetable_pulao_garnished_with_coriander_on_a_steel_plate_in_Hyderabad%2C_India.jpg
+- 45c237c0a50343e2.jpg (Butter garlic potato fries (air fryer)): StockSnap, CC0 https://commons.wikimedia.org/wiki/File:French_Fries.JPG
+- ee50874b16a51774.jpg (Butter garlic soya chunks): Ammasai24, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Soya_Chunks_Je_Bhaji.jpg
+- 5c16522883da27c1.jpg (Chhole salad): FitTasteTic, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Colorful_healthy_Chickpea_Salad_-_49859083608.jpg
+- e28242134967f8f1.jpg (Chia seed pudding): Gogerr, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Chia_Seed_Pudding_in_a_cup.jpg
+- 9efc53f0a335e48d.jpg (Chilli paneer fried rice): Johnnybam, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Vegetable_Fried_Rice_2.jpg
+- 9f0d3e9a7eb27a94.jpg (Chole): kspoddar, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Choleindia.jpg
+- d2f01696ece387a0.jpg (Chowmein): ANKAN, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Vegetable_Chow_Mein_in_Shillong.jpg
+- f5d31721d7353018.jpg (Creamy coriander soya): Keerthinellikkalaya, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Soya_chunks_takkali_curry.jpg
+- a1004880f3774405.jpg (Curd): Goumisao, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Curd_in_a_traditional_Manipuri_earthen_pot.JPG
+- 21918e88375faaa7.jpg (Curd rice): Suyash Dwivedi, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Curd_rice_in_ICH_Bhopal.jpg
+- 720cf52e93d2daf1.jpg (Dal tadka): RekhaY07, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Dal_tadka_with_hot_chilli.jpg
+- cb33e50b01eefd73.jpg (Dum aloo sabzi): Maskaravivek, CC BY 4.0 https://commons.wikimedia.org/wiki/File:Kashmiri_Dum_aloo.jpeg
+- e473382e1d4d8155.jpg (Falafel and hummus wrap): Andy Li, CC0 https://commons.wikimedia.org/wiki/File:Falafel_%26_Hummus_Wrap_-_Lavash_2024-08-19.jpg
+- 24dab5e8ae4122bc.jpg (Fruit): روتانا, CC BY 4.0 https://commons.wikimedia.org/wiki/File:Fruit_Platter-_Seasonal_Fruits.jpg
+- bc8fc6b0762944b4.jpg (Fruit and curd oats): LeonardKong, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Muesli%2C_Fresh_Fruit%2C_Honey_%26_Yogurt_%289646801012%29.jpg
+- fb986cf5a8a23405.jpg (Fruit and yogurt protein bowl): dnm, CC BY-SA 3.0 https://commons.wikimedia.org/wiki/File:Fruktsallad_%28Fruit_salad%29.jpg
+- e961ebd9ab21f114.jpg (Fruit custard with makhane): No machine-readable author provided. Interiot~commonswiki as…, CC BY-SA 3.0 https://commons.wikimedia.org/wiki/File:Custard.jpg
+- 0bc95aa8085e149a.jpg (Grilled cheese): Belbury, CC BY 4.0 https://commons.wikimedia.org/wiki/File:Cheddar_cheese_sandwich.jpg
+- d0c05f3a35b03922.jpg (Herb rice with paneer steak): Senjuti Dey, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Paneer_tikka_with_fried_rice_and_hara_chatni.jpg
+- fa6d9820e913239a.jpg (High-protein aloo tikki chaat): Raveesh Vyas from [Ahmedabad, Noida], India, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Aloo_Tikki_served_with_chutneys.jpg
+- 722491da51f1847d.jpg (High-protein apple salad): Nillerdk, CC BY 3.0 https://commons.wikimedia.org/wiki/File:Waldorfsalat.jpg
+- 7b5e83c9357343f8.jpg (Hot and sour soup): Raamsanjay, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Hot_%26_sour_veg_soup.jpg
+- a08c951df8e8fd5b.jpg (Idli or dosa (ready batter)): Contrapunctus-1, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Idli_at_Udupi_Upahar%2C_Wilson_Garden%2C_Bangalore_%282025-09-19%29.jpg
+- 8c7e991412220b87.jpg (Jeera rice): JVRKPRASAD, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Jeera_Rice_%28only%29.jpg
+- 519cd787da3421fd.jpg (Kala chana soup): Tekksavvy, CC BY-SA 3.0 https://commons.wikimedia.org/wiki/File:Black_Chick_peas_soup_%28Kala_Chana_curry%29.jpg
+- a42d4551a38ad369.jpg (Kale chane): Notoutofthebox, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Ghugni.jpg
+- cfca1d3562e8fe7d.jpg (Kali masoor dal): Radhikamprabhu82, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Punjabi_style_Dal_Makhani.jpg
+- 40545c2214610a68.jpg (Manchurian and rice): scaredy_kat, CC BY 2.5 https://commons.wikimedia.org/wiki/File:Gobi_manchurian.jpg
+- 176811e0cad93fdb.jpg (Mexican lasagna): Wheeler Cowperthwaite, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Eggplant_Lasagna_%28Vegitarian%29_%286_of_6%29.jpg
+- 436a74fbcd4d2f40.jpg (Mix sauce pasta): Lablascovegmenu from London, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Vegan_mushroom_penne_-_Pasta_integral_con_champi%C3%B1ones_%286166219212%29.jpg
+- c802e6b814f1c1c6.jpg (Momos): Kushal Goyal, CC BY-SA 3.0 https://commons.wikimedia.org/wiki/File:Momo_nepal.jpg
+- 74892dea49c07379.jpg (Moong dal cheela): Ryallabandi at en.wikipedia, CC BY-SA 3.0 https://commons.wikimedia.org/wiki/File:Pesarattu.jpg
+- a71d43c2919e0683.jpg (Moong dal khichdi): Mrudit161187, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:MoongDal_Khichdi.jpg
+- 9c360971fecbea04.jpg (Moong dal masala baati): Plantoholic, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Rajasthani_Dal_Bati_Churma_-_Gurugram_-_Haryana_-_03.jpg
+- a48eed60aea37bf3.jpg (Mushroom and cheese sandwich): Dev Jadiya, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Grilled_vegetable_cheese_club_sandwich_drizzled_with_mayonnaise%2C_served_with_potato_chips%2C_green_chutney%2C_and_ketchup_in_Vidisha%2C_India_02.jpg
+- 4f881917b954b267.jpg (Mushroom matar sabzi): CNEcija12345, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Matar_paneer_dish.jpg
+- 90283acd9a02c3b9.jpg (Mushroom yakhni): Yakshitha, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Mushroom_Curry_4.jpg
+- 9e5575d7d390fe96.jpg (Oats khichdi): Rpande, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Dall_Khichdi.jpg
+- d5d3189fe6b31a43.jpg (One pot ragda chaat): Maskaravivek, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Delicious_Ragda_Patties_.HEIC.jpg
+- f8ed9450633da5cd.jpg (Paneer bhurji): Mradulkapoor, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Paneer_Bhurji.jpg
+- 25fa968918690024.jpg (Paneer butter masala): Charvi Kakwani, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Paneer_Makhani_Veggie.jpeg
+- d9e5d55893f3b269.jpg (Paneer sandwich): Dev Jadiya, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Homemade_Indian_vegetarian_paneer_and_vegetable_brown_bread_sandwiches_on_a_steel_plate_02.jpg
+- 82bf2be57b107085.jpg (Paneer sub): Dev Jadiya, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Homemade_Indian_vegetarian_paneer_and_vegetable_brown_bread_sandwiches_on_a_steel_plate_01.jpg
+- 77c544075eba79b2.jpg (Paneer tikka salad): Meghana Mohanty, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Paneer_tikka.jpg
+- c584298a058eeb30.jpg (Paneer tikka wrap): Andy Li, CC0 https://commons.wikimedia.org/wiki/File:Vegetable_Wrap_%28toasted%29_-_The_naan_hut_2023-12-22.jpg
+- 3f4fcc318717a6a9.jpg (Peanut butter and bread): Evan-Amos, Public domain https://commons.wikimedia.org/wiki/File:Peanut-Butter-Jelly-Sandwich.jpg
+- e2bb8986095854c8.jpg (Poha): rovingI, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Poha%2C_a_snack_made_of_flattened_rice.jpg
+- fea7a649bc1c15b4.jpg (Quesadilla): Gerardolagunes, CC0 https://commons.wikimedia.org/wiki/File:Mexican_vegetarian_quesadillas_with_bell_peppers_inside_20261202_171801_%281%29.jpg
+- 03670f10f59fefef.jpg (Quinoa pulao): Lablascovegmenu from London, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Quinoa_con_verduras_-_Quinoa_with_vegetables_%284977323782%29.jpg
+- cadcfcfeaa82e5eb.jpg (Rajma burger): Roee Shpernik, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:%D7%94%D7%9E%D7%91%D7%95%D7%A8%D7%92%D7%A8_%D7%98%D7%91%D7%A2%D7%95%D7%A0%D7%99.jpg
+- 8301b6c818d0c425.jpg (Rajma chawal): Gaurav Nemade, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Rajma_Masala_%2832081557778%29.jpg
+- 589c87564d8bc2ba.jpg (Rajma): Monali.mishra, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Rajmamasala.jpg
+- 7ee2568556f382ed.jpg (Red sauce pasta): Petar Milošević, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Penne_Arrabbiata.jpg
+- 0169a0b43a093826.jpg (Roti): HridoyKundu, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Ruti_%28%E0%A6%B0%E0%A7%81%E0%A6%9F%E0%A6%BF%29.jpg
+- e9387393fda156d2.jpg (Salad): fir0002 flagstaffotos [at] gmail.com Canon 20D + Canon 17-40…, GFDL 1.2 https://commons.wikimedia.org/wiki/File:Salad_platter.jpg
+- 8a29a69e43312082.jpg (Soya chaap): Ravi Dwivedi, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Soya_Chaap_with_curry.jpg
+- 3eef33ca7de7bf3c.jpg (Soya keema sabzi): Rashmi Biswas, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Nutrela_Soya_Chunks_Curry.jpg
+- 83dfd4689a2073eb.jpg (Sprouts chana salad): CC BY-SA 3.0 https://commons.wikimedia.org/wiki/File:Organic_mixed_beans_shoots.jpg
+- 1e7b00ad48795424.jpg (Tamatar ka bharta): Shashimangu, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Tomato_Chutney.jpg
+- efa1783ae414d353.jpg (Tomato basil soup with grilled cheese): Ella Olsson from Stockholm, Sweden, CC BY 2.0 https://commons.wikimedia.org/wiki/File:Tomato_soup%2C_plant-based_%2844040252791%29.jpg
+- 7459f35d7ae45a44.jpg (Uttapam): Ramesh NG, CC BY-SA 2.0 https://commons.wikimedia.org/wiki/File:Mini_Uttappam.jpg
+- aba9faa95821fbd5.jpg (Vegetable upma): Intodustin, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Upma_South_India.JPG
+- bc930493c69612ec.jpg (White sauce pasta): Vanshiikaa, CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:White_Sauce_Pasta_with_Vegetables.jpg
