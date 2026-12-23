@@ -44,9 +44,16 @@ tap() {
 }
 # Taps the first thing whose visible text starts with the given words.
 tapText() {
-    $adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-    set -- $($adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -m1 " text=\"$1" \
-        | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*')
+    # The dump now and then comes back empty on a busy emulator, so look up to four times.
+    local found=""
+    for try in 1 2 3 4; do
+        $adb shell rm -f /sdcard/ui.xml
+        $adb shell uiautomator dump /sdcard/ui.xml > /dev/null || true
+        found=$($adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 " text=\"$1" \
+            | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*' | tr '\n' ' ') && break
+        sleep 2
+    done
+    set -- $found
     [ $# -eq 4 ] && $adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
     sleep 6
 }
