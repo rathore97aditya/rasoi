@@ -40,7 +40,7 @@ jobs:
           javac -nowarn -d /tmp/t -cp /tmp/json.jar app/src/main/java/app/rasoi/core/*.java test/*.java
           java -cp /tmp/t:/tmp/json.jar Sample /tmp/rasoi.json
       - name: Take the pictures
-        run: tools/screens.sh
+        run: PAGE=1 tools/screens.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -20,7 +20,7 @@ import org.json.JSONTokener;
 public final class Zepto {
     private Zepto() { }
 
-    public static final String SERVER = "https://mcp.zepto.co.in/mcp";
+    public static final String SERVER = "http://127.0.0.1:8766/mcp";
 
     static final String[] READ_ONLY = {"list_order_history", "get_order_detail", "get_past_order_items",
             "search_products", "view_cart", "get_payment_methods", "list_saved_addresses"};
