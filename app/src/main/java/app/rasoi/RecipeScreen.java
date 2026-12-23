@@ -538,6 +538,7 @@ final class RecipeScreen {
 
 
     private void action(LinearLayout row, String label, View.OnClickListener click) {
+        row.setGravity(Gravity.TOP); // centred, a child with a top margin only is cut off below
         LinearLayout.LayoutParams p = Ui.weight();
         p.setMargins(ui.dp(3), ui.dp(6), ui.dp(3), 0);
         row.addView(ui.button(label, false, click), p);

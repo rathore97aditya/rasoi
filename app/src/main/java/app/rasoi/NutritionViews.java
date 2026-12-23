@@ -68,6 +68,7 @@ final class NutritionViews {
         String[] names = {"protein", "carbs", "fat", "fibre"};
         for (int i = 0; i < 4; i += 2) {
             LinearLayout pair = ui.row();
+            pair.setGravity(Gravity.TOP); // centred, a cell with a top margin only is cut off below
             for (int j = i; j < i + 2; j++) {
                 LinearLayout cell = ui.column();
                 cell.setGravity(Gravity.CENTER);

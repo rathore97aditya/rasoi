@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
 import android.graphics.Outline;
+import android.graphics.Rect;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.SystemClock;
@@ -21,18 +22,23 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import app.rasoi.core.Photos;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -51,17 +57,27 @@ final class Images {
     private final File folder;
     private final SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newFixedThreadPool(2);
-    /** Views waiting for each name still being fetched. Touched on the main thread only. */
+    /** Reads pictures already on the phone. Never used for the web, so these show at once. */
+    private final ExecutorService disk = Executors.newFixedThreadPool(2);
+    /** Downloads, two at a time, so a slow or busy server holds up nothing else. */
+    private final ExecutorService net = Executors.newFixedThreadPool(2);
+    /** Views waiting for a picture on the phone to be read. These three: main thread only. */
     private final Map<String, List<ImageView>> waiting = new HashMap<String, List<ImageView>>();
+    /** Pictures still to download, in the order they were first asked for. */
+    private final List<Job> queued = new ArrayList<Job>();
+    private final Map<String, Job> jobs = new HashMap<String, Job>();
+    private int downloading;
+    /** When the server says "too many requests", everything waits until this. */
+    private volatile long slowUntil;
+    /** The pictures that came with the app: their file names, and who took each. */
+    private final Set<String> bundled = new HashSet<String>();
+    private final Map<String, String[]> bundledCredits = new HashMap<String, String[]>();
     private final LruCache<String, Bitmap> memory = new LruCache<String, Bitmap>(24 * 1024 * 1024) {
         @Override
         protected int sizeOf(String key, Bitmap b) {
             return b.getByteCount();
         }
     };
-    /** After a failed connection, leave it a minute instead of retrying on every redraw. */
-    private volatile long offlineUntil;
     /** Set during the tour: only pictures already on the phone, nothing is asked of the web. */
     volatile boolean offline;
 
@@ -71,6 +87,29 @@ final class Images {
         folder = new File(this.context.getFilesDir(), "photos");
         folder.mkdirs();
         prefs = this.context.getSharedPreferences("photos", Context.MODE_PRIVATE);
+        readBundle();
+    }
+
+    private void readBundle() {
+        try {
+            String[] files = context.getAssets().list("photos");
+            if (files != null) Collections.addAll(bundled, files);
+            if (!bundled.contains("credits.tsv")) return;
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(
+                    context.getAssets().open("photos/credits.tsv"), "UTF-8"))) {
+                for (String line; (line = in.readLine()) != null; ) {
+                    String[] part = line.split("\t");
+                    if (part.length == 4) bundledCredits.put(part[0], part);
+                }
+            }
+        } catch (IOException e) {
+            Log.w("Rasoi", "The pictures that came with the app could not be read: " + e);
+        }
+    }
+
+    /** Only pictures that can be credited count. */
+    private boolean inApp(String webKey) {
+        return bundled.contains(webKey + ".jpg") && bundledCredits.containsKey(webKey);
     }
 
     boolean fromWeb() {
@@ -128,10 +167,16 @@ final class Images {
         return pick == null ? key : key + "~" + Integer.toHexString(pick.hashCode());
     }
 
-    /** The web copy to show: the current one, else the one this phone had before it. */
-    private File shown(String name) {
-        File now = web(webKey(name));
-        return now.exists() ? now : web(Photos.key(name));
+    /**
+     * What shows for a name: your own photo, else the downloaded copy, else the one that came with
+     * the app, else the copy this phone had before the pick changed. Null if there is none.
+     */
+    private String source(String name) {
+        String key = Photos.key(name), web = webKey(name);
+        if (own(key).exists()) return own(key).getPath();
+        if (web(web).exists()) return web(web).getPath();
+        if (inApp(web)) return "asset:" + web;
+        return web(key).exists() ? web(key).getPath() : null;
     }
 
     boolean hasOwn(String name) {
@@ -140,23 +185,26 @@ final class Images {
 
     /** "Artist, licence" for a photo from the web, or empty. */
     String credit(String name) {
-        if (own(Photos.key(name)).exists() || !shown(name).exists()) return "";
-        String kept = shown(name).equals(web(webKey(name))) ? webKey(name) : Photos.key(name);
-        return prefs.getString("credit:" + kept, "");
+        String key = Photos.key(name), web = webKey(name);
+        if (own(key).exists()) return "";
+        if (web(web).exists()) return prefs.getString("credit:" + web, "");
+        if (inApp(web)) return bundledCredits.get(web)[2];
+        return web(key).exists() ? prefs.getString("credit:" + key, "") : "";
     }
 
-    /** One line for every web photo on this phone, for the credits list. */
+    /** One line for every web photo in the app or on this phone, for the credits list. */
     List<String> credits() {
         List<String> out = new ArrayList<String>();
         for (Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
             if (!e.getKey().startsWith("credit:")) continue;
             String key = e.getKey().substring(7);
-            if (web(key).exists()) {
+            if (web(key).exists() && !inApp(key)) {
                 out.add(prefs.getString("name:" + key, key) + ": " + e.getValue() + "\n"
                         + prefs.getString("page:" + key, ""));
             }
         }
-        java.util.Collections.sort(out);
+        for (String[] b : bundledCredits.values()) out.add(b[1] + ": " + b[2] + "\n" + b[3]);
+        Collections.sort(out);
         return out;
     }
 
@@ -165,58 +213,139 @@ final class Images {
         view.setTag(key);
         if (key.isEmpty()) return;
         Bitmap ready = memory.get(key);
-        if (ready != null) {
-            view.setImageBitmap(ready);
-            return;
-        }
+        if (ready != null) view.setImageBitmap(ready);
+        else if (source(name) != null) read(view, name, key);
+        if (wanted(name)) fetchLater(view, name);
+    }
+
+    /** Whether the web has something to add: a picture this phone lacks or an older pick. */
+    private boolean wanted(String name) {
+        String key = Photos.key(name), web = webKey(name);
+        return !offline && fromWeb() && !own(key).exists() && !web(web).exists() && !inApp(web)
+                && System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
+    }
+
+    /** Puts the picture already on the phone into the view, and any other view of the same name. */
+    private void read(ImageView view, final String name, final String key) {
         List<ImageView> queue = waiting.get(key);
         if (queue != null) {
             queue.add(view);
             return;
         }
-        final String web = webKey(name);
-        final boolean ask = !offline && fromWeb() && System.currentTimeMillis() >= offlineUntil
-                && System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
-        if (!ask && !own(key).exists() && !shown(name).exists()) return;
         queue = new ArrayList<ImageView>();
         queue.add(view);
         waiting.put(key, queue);
-        worker.execute(new Runnable() {
+        final String from = source(name);
+        disk.execute(new Runnable() {
             public void run() {
-                Bitmap found = null;
-                try {
-                    if (ask && !own(key).exists() && !web(web).exists()
-                            && System.currentTimeMillis() >= offlineUntil) {
-                        // A long list asks for many pictures at once, and the server says to slow down.
-                        for (int attempt = 0; ; attempt++) {
-                            try {
-                                download(name, web);
-                                break;
-                            } catch (Busy busy) {
-                                if (attempt == 4) throw busy;
-                                SystemClock.sleep(busy.seconds * 1000L);
-                            }
-                        }
+                final Bitmap b = picture(from);
+                main.post(new Runnable() {
+                    public void run() {
+                        show(key, b, waiting.remove(key));
                     }
+                });
+            }
+        });
+    }
+
+    private void show(String key, Bitmap b, List<ImageView> views) {
+        if (b == null || views == null) return;
+        memory.put(key, b);
+        for (ImageView v : views) if (key.equals(v.getTag())) v.setImageBitmap(b);
+    }
+
+    private Bitmap picture(String from) {
+        try {
+            if (from == null) return null;
+            if (from.startsWith("asset:")) {
+                try (InputStream in = context.getAssets().open("photos/" + from.substring(6) + ".jpg")) {
+                    return BitmapFactory.decodeStream(in);
+                }
+            }
+            return decode(new File(from), 500);
+        } catch (Exception e) {
+            // A file we could not read; the emoji stays.
+            return null;
+        }
+    }
+
+    private static final class Job {
+        final String name, key;
+        final List<ImageView> views = new ArrayList<ImageView>();
+        int tries;
+
+        Job(String name, String key) {
+            this.name = name;
+            this.key = key;
+        }
+    }
+
+    private void fetchLater(ImageView view, String name) {
+        String key = Photos.key(name);
+        Job job = jobs.get(key);
+        if (job == null) {
+            job = new Job(name, key);
+            jobs.put(key, job);
+            queued.add(job);
+            // A moment later, when the screen is laid out and what is on it is known.
+            main.postDelayed(pump, 150);
+        }
+        job.views.add(view);
+    }
+
+    private final Runnable pump = new Runnable() {
+        public void run() {
+            while (downloading < 2 && !queued.isEmpty()) start(next());
+        }
+    };
+
+    /**
+     * What is on screen comes first: an open recipe's picture, else the top-most card you can see,
+     * else whatever has waited longest.
+     */
+    private Job next() {
+        Rect seen = new Rect();
+        for (int i = 0; i < queued.size(); i++) {
+            for (ImageView v : queued.get(i).views) {
+                View frame = (View) v.getParent();
+                if (frame != null && frame.isShown() && frame.hasWindowFocus()
+                        && frame.getGlobalVisibleRect(seen)) return queued.remove(i);
+            }
+        }
+        return queued.remove(0);
+    }
+
+    private void start(final Job job) {
+        downloading++;
+        final String web = webKey(job.name);
+        net.execute(new Runnable() {
+            public void run() {
+                boolean again = false;
+                try {
+                    long wait = slowUntil - System.currentTimeMillis();
+                    if (wait > 0) SystemClock.sleep(wait);
+                    if (!web(web).exists()) download(job.name, web);
+                } catch (Busy busy) {
+                    slowUntil = System.currentTimeMillis() + busy.seconds * 1000L;
+                    again = ++job.tries < 30;
                 } catch (IOException e) {
-                    Log.w("Rasoi", "No picture for " + name + ": " + e);
-                    offlineUntil = System.currentTimeMillis() + 60000;
+                    Log.w("Rasoi", "No picture for " + job.name + ": " + e);
+                    slowUntil = System.currentTimeMillis() + 10000;
+                    again = ++job.tries < 3;
                 } catch (Exception e) {
                     // An answer we could not read; the old picture or the emoji stays.
                 }
-                try {
-                    File file = own(key).exists() ? own(key) : shown(name);
-                    if (file.exists()) found = decode(file, 500);
-                } catch (Exception e) {
-                    // A file we could not read; the emoji stays.
-                }
-                final Bitmap b = found;
+                final Bitmap b = web(web).exists() ? picture(web(web).getPath()) : null;
+                final boolean retry = again && b == null;
                 main.post(new Runnable() {
                     public void run() {
-                        List<ImageView> views = waiting.remove(key);
-                        if (b == null || views == null) return;
-                        memory.put(key, b);
-                        for (ImageView v : views) if (key.equals(v.getTag())) v.setImageBitmap(b);
+                        downloading--;
+                        if (retry) queued.add(job);
+                        else {
+                            jobs.remove(job.key);
+                            show(job.key, b, job.views);
+                        }
+                        pump.run();
                     }
                 });
             }
