@@ -73,7 +73,12 @@ final class Reminders {
         next.set(Calendar.MILLISECOND, 0);
         if (next.getTimeInMillis() <= System.currentTimeMillis()) next.add(Calendar.DAY_OF_MONTH, 1);
         String night = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(next.getTime());
-        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), alarm(c, night));
+        try {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), alarm(c, night));
+        } catch (SecurityException e) {
+            // Exact alarms refused: Android may then deliver it a while after the time.
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.getTimeInMillis(), alarm(c, night));
+        }
     }
 
     static void show(Context c, List<Soak.Need> needs) {
