@@ -116,6 +116,18 @@ final class RecipeScreen {
         results.addView(ui.grid(cells, app.columns(170)), Ui.match());
     }
 
+    /** How wide the picture on a recipe card comes out, to know what fits on it. */
+    private int cardPhotoDp() {
+        int across = app.getResources().getConfiguration().screenWidthDp - (app.rail() ? 88 : 0);
+        int side = Math.max(app.wide() ? 24 : 12, (across - 1200) / 2);
+        // Less the grid's gaps and the card's own edge.
+        return (across - 2 * side) / app.columns(170) - 8 - 12;
+    }
+
+    private void nutrition(Recipe r) {
+        app.message(r.name + ", estimate", Nutrition.about(app.store, r, app.me()));
+    }
+
     /** A photo card: the "+" on the picture puts the dish on the week, a tap elsewhere opens it. */
     private View card(final Recipe r) {
         LinearLayout card = ui.column();
@@ -139,6 +151,10 @@ final class RecipeScreen {
         plus.setTag("t-card-plus");
         photo.addView(plus, pp);
         card.addView(photo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(124)));
+        Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
+        card.addView(NutritionViews.strip(app, facts, cardPhotoDp() - 8, new View.OnClickListener() {
+            public void onClick(View v) { nutrition(r); }
+        }));
         TextView name = ui.medium(r.name, 15, Ui.TEXT);
         name.setLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
@@ -188,6 +204,14 @@ final class RecipeScreen {
         }
         video.setTag("t-video");
         sheet.body.addView(video, Ui.match());
+        Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
+        if (facts.known()) {
+            sheet.body.addView(ui.heading("Nutrition (estimate)"));
+            sheet.body.addView(NutritionViews.grid(app, facts, Nutrition.portionName(app.store, r, app.me()),
+                    new View.OnClickListener() {
+                        public void onClick(View v) { nutrition(r); }
+                    }), Ui.match());
+        }
         sheet.body.addView(ui.heading("Ingredients"));
         for (Ingredient i : r.ingredients) {
             LinearLayout line = ui.row();
@@ -196,19 +220,6 @@ final class RecipeScreen {
             line.addView(app.images.tile(i.name, 10), tile);
             line.addView(ui.text(IngredientParser.format(i), 15, Ui.TEXT), Ui.weight());
             sheet.body.addView(line);
-        }
-        Nutrition.Result nutrition = Nutrition.serving(r);
-        if (nutrition.known()) {
-            sheet.body.addView(ui.heading("Nutrition per serving (estimate)"));
-            LinearLayout box = ui.column();
-            box.setBackground(ui.fill(Ui.CARD, 14));
-            box.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
-            box.addView(ui.medium(nutrition.say(), 14, Ui.TEXT));
-            String left = Nutrition.leftOut(nutrition);
-            TextView note = ui.text((left.isEmpty() ? "" : left + " ") + Nutrition.NOTE, 12, Ui.MUTED);
-            note.setPadding(0, ui.dp(4), 0, 0);
-            box.addView(note);
-            sheet.body.addView(box, Ui.match());
         }
         if (!r.method.isEmpty()) {
             sheet.body.addView(ui.heading("Method"));

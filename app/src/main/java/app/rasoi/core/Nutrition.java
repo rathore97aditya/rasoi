@@ -164,10 +164,14 @@ public final class Nutrition {
             for (String s : other.left) if (!left.contains(s)) left.add(s);
         }
 
+        /** Calories, rounded so that they do not look exact. */
+        public long energy() {
+            return kcal < 100 ? Math.round(kcal / 5) * 5 : Math.round(kcal / 10) * 10;
+        }
+
         /** "460 kcal" and, under it, "protein 22 g · carbs 60 g · fat 12 g · fibre 15 g" */
         public String say() {
-            long energy = kcal < 100 ? Math.round(kcal / 5) * 5 : Math.round(kcal / 10) * 10;
-            return energy + " kcal\nprotein " + Math.round(protein) + " g  ·  carbs " + Math.round(carbs)
+            return energy() + " kcal\nprotein " + Math.round(protein) + " g  ·  carbs " + Math.round(carbs)
                     + " g  ·  fat " + Math.round(fat) + " g  ·  fibre " + Math.round(fibre) + " g";
         }
     }
@@ -293,12 +297,7 @@ public final class Nutrition {
                 if (!eaters.isEmpty() && !eaters.equals(p.id)) continue;
                 double plate = Household.plate(store, dish, p.id, recipe);
                 if (out.length() > 0) out.append("\n\n");
-                out.append(p.id.equals(me) ? "You" : p.name).append(", ");
-                if (Household.unit(recipe) == Household.ROUGH) {
-                    out.append(plate < 0.99 ? "a smaller plate" : plate > 1.01 ? "a bigger plate" : "a usual plate");
-                } else {
-                    out.append(Household.say(plate, recipe)).append(' ').append(Household.unitWord(plate, recipe));
-                }
+                out.append(p.id.equals(me) ? "You" : p.name).append(", ").append(portionWords(plate, recipe));
                 out.append('\n').append(portion(store, dish, p.id, recipe).say());
             }
         }
@@ -341,6 +340,47 @@ public final class Nutrition {
         String left = leftOut(whole);
         if (!left.isEmpty()) out.append("\n\n").append(left);
         return out.append("\n\n").append(NOTE).toString();
+    }
+
+    private static Household.Person named(Store store, String id) {
+        for (Household.Person p : Household.people(store)) if (p.id.equals(id)) return p;
+        return null;
+    }
+
+    /** "me"'s usual portion of a dish; one serving where this device is nobody's. */
+    public static Result usual(Store store, Recipe recipe, String me) {
+        if (named(store, me) == null) return serving(recipe);
+        double servings = Household.amount(store, me, recipe) / Household.perServing(recipe);
+        return of(recipe).times(servings / recipe.servings);
+    }
+
+    /** Whose figures {@link #usual} are: "Your usual portion, 2 katoris", or "One serving". */
+    public static String portionName(Store store, Recipe recipe, String me) {
+        if (named(store, me) == null) return "One serving";
+        // A plate dish has no count to name.
+        return Household.unit(recipe) == Household.ROUGH ? "Your usual portion"
+                : "Your usual portion, " + portionWords(Household.amount(store, me, recipe), recipe);
+    }
+
+    /** The whole of it for a recipe: each of your usual portions, then one serving. */
+    public static String about(Store store, Recipe recipe, String me) {
+        StringBuilder out = new StringBuilder();
+        for (Household.Person p : Household.people(store)) {
+            double amount = Household.amount(store, p.id, recipe);
+            out.append(p.id.equals(me) ? "You, " : p.name + ", ").append(portionWords(amount, recipe))
+                    .append('\n').append(usual(store, recipe, p.id).say()).append("\n\n");
+        }
+        out.append("One serving\n").append(serving(recipe).say());
+        String left = leftOut(serving(recipe));
+        if (!left.isEmpty()) out.append("\n\n").append(left);
+        return out.append("\n\n").append(NOTE).toString();
+    }
+
+    private static String portionWords(double plate, Recipe recipe) {
+        if (Household.unit(recipe) == Household.ROUGH) {
+            return plate < 0.99 ? "a smaller plate" : plate > 1.01 ? "a bigger plate" : "a usual plate";
+        }
+        return Household.say(plate, recipe) + " " + Household.unitWord(plate, recipe);
     }
 
     /** What one person's portion of a planned dish comes to. */

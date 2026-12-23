@@ -1120,6 +1120,17 @@ public class CoreTest {
         String report = Nutrition.report(s, dish, d, "lunch", "person:1");
         check(report.startsWith("You, 2 katoris\n") && report.contains("\n\nB, 2 katoris\n")
                 && report.contains("All of lunch\nYou: ") && report.endsWith(Nutrition.NOTE), report);
+        Nutrition.Result mine = Nutrition.usual(s, d, "person:1");
+        check(mine.energy() == 450 && Math.round(mine.protein) == 24, "usual " + mine.say());
+        check(Nutrition.portionName(s, d, "person:1").equals("Your usual portion, 2 katoris")
+                && Nutrition.portionName(s, d, "shared").equals("One serving"), "portion name");
+        Recipe roti = s.recipe("seed-roti");
+        Household.setAmount(s, "person:2", roti, 2);
+        check(Nutrition.usual(s, roti, "person:2").kcal < Nutrition.usual(s, roti, "person:1").kcal, "own portion");
+        check(Math.abs(Nutrition.usual(s, roti, "shared").kcal - Nutrition.serving(roti).kcal) < 0.01, "shared device");
+        String about = Nutrition.about(s, roti, "person:1");
+        check(about.startsWith("You, 3 rotis\n") && about.contains("\n\nB, 2 rotis\n")
+                && about.contains("One serving\n") && about.endsWith(Nutrition.NOTE), about);
         // One person's two katoris are one serving of the recipe.
         check(Math.abs(Nutrition.portion(s, dish, "person:1", d).kcal - dal.kcal) < 0.01, "portion");
     }
