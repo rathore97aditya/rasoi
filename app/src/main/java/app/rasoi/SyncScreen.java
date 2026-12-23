@@ -65,6 +65,14 @@ final class SyncScreen {
                 new View.OnClickListener() {
                     public void onClick(View v) { Reminders.settings(app); }
                 }));
+        page.addView(ui.option("Home screen widget", "Next meal and what to soak", new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!Newer.pinWidget(app)) {
+                    app.message("Add the widget", "Touch and hold an empty spot on the Home screen, tap Widgets, "
+                            + "then pick Rasoi.");
+                }
+            }
+        }));
         page.addView(ui.option("Zepto", !demo && ZeptoScreen.connected(app)
                 ? "Connected on this device. See past orders" : "Bring past orders into At home",
                 new View.OnClickListener() {

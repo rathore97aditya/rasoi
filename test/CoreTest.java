@@ -1074,6 +1074,19 @@ public class CoreTest {
         Household.setNames(s, "A", "B");
         Household.setEaters(s, tue, "D", Household.NOBODY);
         check(Soak.on(s, "2026-12-21").isEmpty(), "nobody at home");
+
+        // The widget: next meal with its sides, and tonight's soaking.
+        Store w = new Store();
+        Seed.apply(w);
+        plan(w, "2026-12-21", "D", "seed-dal", 2);
+        plan(w, "2026-12-21", "D", "seed-side-curd", 2);
+        plan(w, "2026-12-22", "L", "seed-rajma", 2);
+        Glance g = Glance.of(w, "2026-12-21", 18);
+        check(g.when.equals("Dinner today") && g.dishes.equals("Dal tadka\nwith Curd")
+                && g.soak.equals("Tonight: soak rajma"), "glance: " + g.when + " / " + g.dishes + " / " + g.soak);
+        g = Glance.of(w, "2026-12-21", 23);
+        check(g.when.equals("Breakfast tomorrow") && g.dishes.equals("Nothing planned yet"),
+                "glance late: " + g.when + " / " + g.dishes);
     }
 
     public static void main(String[] args) throws Exception {

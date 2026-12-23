@@ -26,6 +26,13 @@ final class Newer {
                 .build());
     }
 
+    /** Asks the Home screen to add the widget; false where it cannot be asked. */
+    static boolean pinWidget(Context c) {
+        AppWidgetManager manager = AppWidgetManager.getInstance(c);
+        return manager.isRequestPinAppWidgetSupported()
+                && manager.requestPinAppWidget(new ComponentName(c, Widget.class), null, null);
+    }
+
     /** True if notifications can actually be seen: allowed, and the reminder channel not switched off. */
     static boolean canNotify(Context c) {
         NotificationManager manager = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
