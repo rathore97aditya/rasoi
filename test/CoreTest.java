@@ -683,6 +683,51 @@ public class CoreTest {
         check(b.recipe(r.id).pin.equals(shortLink), "a pin reaches the other phone");
     }
 
+    static void tags() throws Exception {
+        Store a = new Store();
+        Seed.apply(a);
+        Seed.addSides(a);
+        MoreRecipes.add(a);
+        int same = 0, close = 0, none = 0, healthy = 0, easy = 0, tasty = 0;
+        Recipe dal = null, paneer = null, poha = null;
+        StringBuilder spread = new StringBuilder();
+        for (Recipe r : a.recipes()) {
+            int health = Tags.health(r), ease = Tags.ease(r).score;
+            check(health >= 0 && health <= 5 && ease >= 1 && ease <= 5, "tags in range: " + r.name);
+            if (health >= Tags.GOOD) healthy++;
+            if (ease >= Tags.GOOD) easy++;
+            if (Tags.taste(a, r) >= Tags.GOOD) tasty++;
+            Tags.Public p = Tags.published(r.name);
+            if (p == null) none++; else if (p.like.isEmpty()) same++; else close++;
+            if (r.name.equals("Dal tadka")) dal = r;
+            if (r.name.equals("Paneer butter masala")) paneer = r;
+            if (r.name.equals("Poha")) poha = r;
+            spread.append(r.name).append(' ').append(health).append('/').append(ease).append(", ");
+        }
+        System.out.println("Tags: public " + same + " same, " + close + " close, " + none + " none; healthy "
+                + healthy + ", easy " + easy + ", tasty " + tasty + " of " + a.recipes().size());
+        System.out.println(spread);
+        check(Tags.ease(poha).score > Tags.ease(paneer).score, "poha is easier than paneer butter masala");
+        check(Tags.health(dal) >= 4 && Tags.healthWords(dal).length() > 0, "dal is on the healthier side");
+        check(Tags.ease(paneer).extras.size() >= 1, "paneer counts as dearer");
+        check(Tags.taste(a, dal) == 4.2 && Tags.stars(a, dal).equals("\u2605 4.2"), "public score");
+        check(Tags.words(a, poha).contains("easy") && Tags.words(a, poha).contains("quick"), "search words");
+
+        Tags.rate(a, "person:1", dal.id, 2);
+        check(Tags.taste(a, dal) == 2 && Tags.stars(a, dal).equals("\u2605 2"), "your own stars replace the public score");
+        Tags.rate(a, "person:2", dal.id, 5);
+        check(Tags.taste(a, dal) == 3.5, "both of you: the average");
+        Store b = new Store();
+        b.merge(a.toArray());
+        check(Tags.rating(b, "person:2", dal.id) == 5, "a rating reaches the other phone");
+        Tags.rate(a, "person:1", dal.id, 0);
+        Tags.rate(a, "person:2", dal.id, 0);
+        check(Tags.taste(a, dal) == 4.2, "taking the stars back shows the public score again");
+        Recipe own = new Recipe();
+        own.name = "Something new";
+        check(Tags.taste(a, own) == 0 && Tags.stars(a, own).isEmpty() && Tags.health(own) == 0, "nothing known");
+    }
+
     static void reels() throws Exception {
         String clean = "https://www.instagram.com/reel/C9abc_DE-12/";
         for (String in : new String[] {clean, "https://www.instagram.com/reel/C9abc_DE-12/?igsh=tracking",
@@ -1505,6 +1550,7 @@ public class CoreTest {
         videos();
         reels();
         pins();
+        tags();
         covers();
         System.out.println("CoreTest: " + checks + " checks passed");
     }

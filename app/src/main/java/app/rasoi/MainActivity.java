@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
     /** What the Recipes tab is filtered to: typed words, and "B", "L", "D" or "" for all. */
     String recipeSearch = "";
     String recipeMeal = "";
+    /** Which of Healthier (1), Easy (2) and Tasty (4) the recipe list is narrowed to. */
+    int recipeTags;
     /** The sync link and key are tucked away once saved, until asked for. */
     boolean editSync;
 

@@ -65,6 +65,7 @@ public final class Suggester {
     private final long seed;
     private final List<Recipe> recipes;
     private final Map<String, Stock> stock = new LinkedHashMap<String, Stock>();
+    private final Map<String, Double> tags = new LinkedHashMap<String, Double>();
     /** recipe id -> the dates it was, or is going to be, eaten */
     private final Map<String, Set<String>> eaten = new LinkedHashMap<String, Set<String>>();
 
@@ -178,7 +179,7 @@ public final class Suggester {
     }
 
     private double mainScore(Recipe r, String date, String meal, List<Recipe> sameDay) {
-        double score = 3 * coverage(r, 2.0 / r.servings, null) + jitter(r, date, meal);
+        double score = 3 * coverage(r, 2.0 / r.servings, null) + jitter(r, date, meal) + liked(r);
         Set<String> dates = eaten.get(r.id);
         if (dates != null) {
             int gap = 99, thisWeek = 0;
@@ -203,6 +204,20 @@ public final class Suggester {
             if (bothLegume || sameLead) score -= 1.5;
         }
         return score;
+    }
+
+    /** Tasty, healthier and easier dishes come a little higher; one either of you marked low, much lower. */
+    private double liked(Recipe r) {
+        Double known = tags.get(r.id);
+        if (known != null) return known;
+        double out = 0, taste = Tags.taste(store, r);
+        if (taste > 0) out += taste - 3.8;
+        for (int stars : Tags.ratings(store, r.id).values()) if (stars <= 2) out -= 2;
+        int health = Tags.health(r);
+        if (health > 0) out += 0.25 * (health - 3);
+        out += 0.2 * (Tags.ease(r).score - 3);
+        tags.put(r.id, out);
+        return out;
     }
 
     private Recipe sideFor(Recipe main, String date, String meal) {

@@ -23,11 +23,17 @@ import android.widget.TextView;
 import app.rasoi.core.Nutrition;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
+import app.rasoi.core.Household;
 import app.rasoi.core.Recipe;
+import app.rasoi.core.Tags;
 import app.rasoi.core.Videos;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** The recipe book: list, read, add, edit, delete. */
 final class RecipeScreen {
@@ -94,6 +100,23 @@ final class RecipeScreen {
         chips.setTag("t-chips");
         finding.addView(chips, Ui.match());
 
+        LinearLayout tags = ui.row();
+        String[] labels = {"Healthier", "Easy", "Tasty"};
+        for (int i = 0; i < labels.length; i++) {
+            final int bit = 1 << i;
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            p.setMargins(0, ui.dp(8), ui.dp(8), 0);
+            tags.setGravity(Gravity.TOP); // centred, a chip with a top margin only is cut off below
+            tags.addView(ui.chip(labels[i], (app.recipeTags & bit) != 0, new View.OnClickListener() {
+                public void onClick(View v) {
+                    app.recipeTags ^= bit;
+                    app.redraw();
+                }
+            }), p);
+        }
+        finding.addView(tags, Ui.match());
+
         LinearLayout.LayoutParams rp = Ui.match();
         rp.setMargins(0, ui.dp(8), 0, 0);
         page.addView(results, rp);
@@ -106,12 +129,43 @@ final class RecipeScreen {
         matching.clear();
         built = 0;
         String wanted = app.recipeSearch.trim().toLowerCase(Locale.US);
+        final Map<Recipe, Double> best = new HashMap<Recipe, Double>();
         for (Recipe r : all) {
             if (!app.recipeMeal.isEmpty() && !r.meals.contains(app.recipeMeal)) continue;
-            StringBuilder words = new StringBuilder(r.name);
-            for (Ingredient i : r.ingredients) words.append(' ').append(i.name);
-            if (!words.toString().toLowerCase(Locale.US).contains(wanted)) continue;
+            if (!wanted.isEmpty()) {
+                StringBuilder words = new StringBuilder(r.name);
+                for (Ingredient i : r.ingredients) words.append(' ').append(i.name);
+                if (!words.toString().toLowerCase(Locale.US).contains(wanted)
+                        && !Tags.words(app.store, r).contains(wanted)) continue;
+            }
+            if (app.recipeTags != 0) {
+                double total = 0;
+                if ((app.recipeTags & 1) != 0) {
+                    int health = Tags.health(r);
+                    if (health < Tags.GOOD) continue;
+                    total += health;
+                }
+                if ((app.recipeTags & 2) != 0) {
+                    int ease = Tags.ease(r).score;
+                    if (ease < Tags.GOOD) continue;
+                    total += ease;
+                }
+                if ((app.recipeTags & 4) != 0) {
+                    double taste = Tags.taste(app.store, r);
+                    if (taste < Tags.GOOD) continue;
+                    total += taste;
+                }
+                best.put(r, total);
+            }
             matching.add(r);
+        }
+        // With a tag chosen, the strongest come first.
+        if (app.recipeTags != 0) {
+            Collections.sort(matching, new Comparator<Recipe>() {
+                public int compare(Recipe a, Recipe b) {
+                    return Double.compare(best.get(b), best.get(a));
+                }
+            });
         }
         if (matching.isEmpty()) {
             TextView none = ui.text("No dish matches.", 15, Ui.MUTED);
@@ -216,7 +270,9 @@ final class RecipeScreen {
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0);
         card.addView(name);
-        TextView about = ui.text((r.video.isEmpty() && r.reel.isEmpty() && r.pin.isEmpty() ? "" : "▶  ") + meals(r), 12, Ui.MUTED);
+        String taste = Tags.stars(app.store, r);
+        TextView about = ui.text((r.video.isEmpty() && r.reel.isEmpty() && r.pin.isEmpty() ? "" : "▶  ")
+                + (taste.isEmpty() ? "" : taste + "  ·  ") + meals(r), 12, Ui.MUTED);
         about.setLines(1);
         about.setEllipsize(TextUtils.TruncateAt.END);
         about.setPadding(ui.dp(4), 0, ui.dp(4), 0);
@@ -228,6 +284,74 @@ final class RecipeScreen {
             public void onClick(View v) { view(r.id); }
         });
         return card;
+    }
+
+    /** Healthier, easier and taste, why, and your own stars. */
+    private View tagBlock(final Recipe r) {
+        final LinearLayout block = ui.column();
+        block.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
+        fillTags(block, r);
+        return block;
+    }
+
+    private void fillTags(final LinearLayout block, final Recipe r) {
+        block.removeAllViews();
+        int health = Tags.health(r);
+        Tags.Ease ease = Tags.ease(r);
+        String stars = Tags.stars(app.store, r);
+        block.addView(ui.medium((health == 0 ? "" : "Healthier " + health + "/5   ") + "Easy " + ease.score + "/5"
+                + (stars.isEmpty() ? "" : "   Taste " + stars), 14, Ui.TEXT));
+
+        StringBuilder why = new StringBuilder();
+        String words = Tags.healthWords(r);
+        if (!words.isEmpty()) why.append(words.substring(0, 1).toUpperCase(Locale.US)).append(words.substring(1)).append(". ");
+        why.append("About ").append(ease.minutes).append(" min (estimate), ").append(ease.things)
+                .append(ease.things == 1 ? " thing" : " things").append(" to have in");
+        if (!ease.extras.isEmpty()) why.append(", dearer or harder to get: ").append(TextUtils.join(", ", ease.extras));
+        if (ease.soak) why.append(", needs soaking");
+        why.append('.');
+        Tags.Public seen = Tags.published(r.name);
+        if (seen == null) {
+            why.append(" No public taste score found for this one.");
+        } else {
+            why.append(" TasteAtlas readers: ").append(seen.score).append(" out of 5");
+            if (!seen.like.isEmpty()) why.append(" for ").append(seen.like).append(", a close dish");
+            why.append('.');
+        }
+        TextView note = ui.text(why.toString(), 12, Ui.MUTED);
+        note.setPadding(0, ui.dp(2), 0, 0);
+        block.addView(note);
+
+        final String me = app.me();
+        final int mine = Tags.rating(app.store, me, r.id);
+        LinearLayout row = ui.row();
+        row.addView(ui.text("Your rating", 13, Ui.TEXT));
+        for (int n = 1; n <= 5; n++) {
+            final int given = n;
+            TextView star = ui.text(n <= mine ? "★" : "☆", 24, n <= mine ? Ui.PRIMARY : Ui.MUTED);
+            star.setGravity(Gravity.CENTER);
+            star.setMinWidth(ui.dp(40));
+            star.setMinHeight(ui.dp(44));
+            star.setContentDescription("rate " + n + " of 5");
+            star.setFocusable(true);
+            star.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    try {
+                        Tags.rate(app.store, me, r.id, given == mine ? 0 : given);
+                    } catch (org.json.JSONException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    app.changed();
+                    fillTags(block, r);
+                }
+            });
+            row.addView(star);
+        }
+        block.addView(row);
+        for (Household.Person p : Household.people(app.store)) {
+            int theirs = p.id.equals(me) ? 0 : Tags.rating(app.store, p.id, r.id);
+            if (theirs > 0) block.addView(ui.text(p.name + " gave it " + theirs + " of 5", 12, Ui.MUTED));
+        }
     }
 
     /** The big picture, then what goes in it and how. */
@@ -246,6 +370,7 @@ final class RecipeScreen {
         TextView about = ui.text(meals(r) + "  ·  serves " + r.servings, 13, Ui.MUTED);
         about.setPadding(ui.dp(4), ui.dp(8), 0, 0);
         sheet.body.addView(about);
+        sheet.body.addView(tagBlock(r), Ui.match());
         LinearLayout video = ui.row();
         action(video, r.video.isEmpty() ? "▶ Search YouTube" : "▶ Watch video", new View.OnClickListener() {
             public void onClick(View v) {
