@@ -8,7 +8,9 @@ import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.media.ExifInterface;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Base64;
+import android.util.Log;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
@@ -185,9 +187,19 @@ final class Images {
                 try {
                     if (ask && !own(key).exists() && !web(web).exists()
                             && System.currentTimeMillis() >= offlineUntil) {
-                        download(name, web);
+                        // A long list asks for many pictures at once, and the server says to slow down.
+                        for (int attempt = 0; ; attempt++) {
+                            try {
+                                download(name, web);
+                                break;
+                            } catch (Busy busy) {
+                                if (attempt == 4) throw busy;
+                                SystemClock.sleep(busy.seconds * 1000L);
+                            }
+                        }
                     }
                 } catch (IOException e) {
+                    Log.w("Rasoi", "No picture for " + name + ": " + e);
                     offlineUntil = System.currentTimeMillis() + 60000;
                 } catch (Exception e) {
                     // An answer we could not read; the old picture or the emoji stays.
@@ -256,13 +268,25 @@ final class Images {
         return new String(fetch(url), "UTF-8");
     }
 
+    /** "Too many requests": how long to wait before asking again. */
+    private static final class Busy extends IOException {
+        final int seconds;
+
+        Busy(int retryAfter) {
+            super("HTTP 429, retry after " + retryAfter);
+            seconds = Math.max(2, Math.min(retryAfter, 30));
+        }
+    }
+
     private static byte[] fetch(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         try {
             c.setConnectTimeout(8000);
             c.setReadTimeout(12000);
             c.setRequestProperty("User-Agent", AGENT);
-            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+            int code = c.getResponseCode();
+            if (code == 429) throw new Busy(c.getHeaderFieldInt("Retry-After", 5));
+            if (code != 200) throw new IOException("HTTP " + code);
             try (InputStream in = c.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
