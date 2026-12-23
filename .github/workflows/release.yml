@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The whole history and the release tags, for the app's "What's new" list.
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -72,6 +75,7 @@ jobs:
           name="0.5.$GITHUB_RUN_NUMBER"
           echo "CODE=$code" >> "$GITHUB_ENV"
           echo "NAME=$name" >> "$GITHUB_ENV"
+          tools/changelog.sh "$name"
           gradle --no-daemon :app:assembleRelease \
             -PversionCode=$code -PversionName=$name -PupdateRepo=$GITHUB_REPOSITORY
 
@@ -87,10 +91,13 @@ jobs:
             || { echo "::error::Signed with a different key than the app on the phones"; exit 1; }
           cp "$apk" rasoi.apk
           sha=$(sha256sum rasoi.apk | cut -d' ' -f1)
-          # "notes" is shown in the app's update popup: the commit's first line.
+          # "notes" is shown in the app's update popup: what changed since the last release.
+          last=$(git tag -l 'v0.*' --merged HEAD | sort -V | tail -1)
+          notes=$(git log ${last:+$last..}HEAD --pretty=%s | { grep -vE '^(Merge |Pictures only)' || true; } | head -5)
+          [ -n "$notes" ] || notes=$(git log -1 --pretty=%s)
           jq -n --argjson code "$CODE" --arg name "$NAME" --arg sha "$sha" \
             --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$NAME/rasoi.apk" \
-            --arg notes "$(git log -1 --pretty=%s)" \
+            --arg notes "$notes" \
             '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, notes: $notes}' > version.json
           gh release create "v$NAME" rasoi.apk version.json --title "Rasoi $NAME" \
-            --notes "$(git log -1 --pretty=%s)" --target "$GITHUB_SHA" --latest
+            --notes "$notes" --target "$GITHUB_SHA" --latest

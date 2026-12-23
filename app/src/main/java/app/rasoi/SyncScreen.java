@@ -7,6 +7,8 @@ import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import app.rasoi.core.Changelog;
+import app.rasoi.core.Dates;
 import app.rasoi.core.Household;
 import java.util.List;
 
@@ -61,6 +63,9 @@ final class SyncScreen {
         }
 
         household(page);
+        page.addView(ui.option("What's new", "What changed in each version", new View.OnClickListener() {
+            public void onClick(View v) { whatsNew(); }
+        }));
         page.addView(ui.option("Soak reminders", demo ? "At 9:00 pm the evening before" : Reminders.status(app),
                 new View.OnClickListener() {
                     public void onClick(View v) { Reminders.settings(app); }
@@ -138,6 +143,37 @@ final class SyncScreen {
         });
         row.setTag("t-names");
         page.addView(row);
+    }
+
+    /** Every release and what it changed, newest first. */
+    private void whatsNew() {
+        String text;
+        try {
+            java.io.InputStream in = app.getResources().openRawResource(R.raw.changelog);
+            java.util.Scanner all = new java.util.Scanner(in, "UTF-8").useDelimiter("\\A");
+            text = all.hasNext() ? all.next() : "";
+            all.close();
+        } catch (android.content.res.Resources.NotFoundException e) {
+            text = "";
+        }
+        LinearLayout body = ui.column();
+        body.setPadding(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(12));
+        for (Changelog.Release r : Changelog.read(text)) {
+            TextView head = ui.medium("Version " + r.version
+                    + (r.day.isEmpty() ? "" : "  ·  " + Dates.label(r.day, "d MMM yyyy")),
+                    14, Ui.PRIMARY);
+            head.setPadding(0, ui.dp(14), 0, ui.dp(2));
+            body.addView(head);
+            for (String change : r.changes) {
+                TextView line = ui.text("•  " + change, 14, Ui.TEXT);
+                line.setPadding(0, ui.dp(3), 0, 0);
+                body.addView(line);
+            }
+        }
+        if (body.getChildCount() == 0) body.addView(ui.text("No list in this copy of Rasoi.", 14, Ui.MUTED));
+        android.widget.ScrollView scroll = new android.widget.ScrollView(app);
+        scroll.addView(body);
+        new AlertDialog.Builder(app).setTitle("What's new").setView(scroll).setPositiveButton("Close", null).show();
     }
 
     private void owner(final List<Household.Person> people) {

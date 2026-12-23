@@ -1302,6 +1302,13 @@ public class CoreTest {
         check(Staples.low(other, "sugar") && !Staples.low(other, "oil"), "low marks sync");
     }
 
+    static void changelog() throws Exception {
+        List<Changelog.Release> all = Changelog.read("# 0.5.2 2026-12-23\n- two\n- also two\n# 0.5.1 2026-12-22\n- one\n");
+        check(all.size() == 2 && all.get(0).version.equals("0.5.2") && all.get(0).changes.size() == 2
+                && all.get(1).day.equals("2026-12-22"), "what's new read");
+        check(Changelog.read("").isEmpty() && Changelog.read("- stray").isEmpty(), "nothing to read");
+    }
+
     static void shops() {
         check(Shops.ALL[0].url("toor dal").equals("https://www.zepto.com/search?query=toor%20dal"), "zepto link");
         check(Shops.ALL[1].url("paneer").equals("https://blinkit.com/s/?q=paneer"), "blinkit link");
@@ -1443,6 +1450,7 @@ public class CoreTest {
         check(GroceryPlanner.category("chilli powder").equals(GroceryPlanner.CATEGORIES[3]), "cat spice");
         check(GroceryPlanner.category("coconut milk").equals(GroceryPlanner.CATEGORIES[6]), "cat coconut milk");
         buying();
+        changelog();
         cooking();
         updates();
         suggestions();

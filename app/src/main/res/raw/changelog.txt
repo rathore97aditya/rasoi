@@ -1,0 +1,89 @@
+# 0.5.81 2026-12-23
+- Zepto sign-in text: ordering is now a trial in Rasoi
+# 0.5.80 2026-12-23
+- Zepto order: leave all out, to order just a few
+# 0.5.78 2026-12-23
+- Next item button, and a trial of ordering on Zepto
+- Next item button: go down the list in a shop from your notifications
+# 0.5.74 2026-12-23
+- Instamart opens in the Swiggy app, and Amazon Now opens Now instead of Fresh
+# 0.5.73 2026-12-23
+- Search buttons for Zepto, Blinkit, Instamart and Amazon on the list to buy
+# 0.5.70 2026-12-23
+- Past Zepto orders: pack sizes, and names to tell them apart
+# 0.5.69 2026-12-23
+- Protein and calories under recipe photos, and a nutrition grid
+# 0.5.65 2026-12-23
+- Nutrition estimates, and a Home screen widget
+# 0.5.62 2026-12-23
+- Soak reminders from your week plan, the evening before
+# 0.5.58 2026-12-23
+- Read bills on the phone much better, with no key needed
+# 0.5.55 2026-12-23
+- Zepto sign-in: return to localhost, and say which step was refused
+# 0.5.53 2026-12-23
+- Bring past Zepto orders into At home
+# 0.5.50 2026-12-22
+- Delete with Undo, snacks, and a layout that fits tablets
+- Rasoi fits tablets: tabs on the side, narrower panels, a shared-device choice
+- Delete a meal or dish with Undo, and add snacks on any day
+# 0.5.47 2026-12-22
+- The Week view opens on your next meal, with the rest folded
+# 0.5.45 2026-12-22
+- A darker app logo, the same in light and dark mode
+# 0.5.43 2026-12-22
+- The opening now lasts about two seconds and shows the name Rasoi
+- The opening animation now lasts about two seconds
+# 0.5.40 2026-12-22
+- The tour is now hands-on, with Skip section, and a short opening animation
+- A short opening animation: What's cooking today?
+- The tour is now hands-on, with Skip section
+# 0.5.36 2026-12-22
+- A guided tour of the app, on sample data, replayable from the ? button
+# 0.5.34 2026-12-22
+- Hunger levels: light, usual or very hungry for each meal
+# 0.5.32 2026-12-22
+- Portions in rotis, katoris, or less, same and more
+- Portions in rotis, katoris, or less, same and more
+# 0.5.30 2026-12-22
+- Portions for the two of you, and who is eating each meal
+- Portions and who is eating, for the two of you
+- Two people with their own portions, and who is eating each meal
+# 0.5.28 2026-12-22
+- Name the add button for screen readers; picture the add sheet
+- Less clutter on Grocery, Recipes and Sync
+# 0.5.25 2026-12-22
+- Grocery and Pantry are one tab: To buy and At home
+# 0.5.23 2026-12-22
+- Rice and roti show as main course
+# 0.5.21 2026-12-22
+- New Week screen: today open, main course and sides
+# 0.5.17 2026-12-22
+- Better photos for the starting dishes
+# 0.5.16 2026-12-22
+- Your own screenshot as a reel's cover, synced to both phones
+- Your own screenshot as a reel's cover, synced to both phones
+# 0.5.14 2026-12-22
+- Instagram reels on recipes: share one to Rasoi or paste it
+# 0.5.13 2026-12-22
+- See a video's thumbnail before YouTube opens
+# 0.5.12 2026-12-22
+- YouTube links on recipes: share a video to Rasoi or paste it
+# 0.5.11 2026-12-22
+- New look: food photos, ADD + cards and quantity steppers
+# 0.5.10 2026-12-22
+- Read every item from Amazon, Blinkit and Zepto invoice PDFs
+# 0.5.8 2026-12-22
+- PDF invoices: share one to Rasoi or pick it in the app
+# 0.5.7 2026-12-22
+- Add what you bought: bill and screenshot reading, voice and one-line entry
+# 0.4.5 2026-12-22
+- Test release, so you can see the update popup
+# 0.4.4 2026-12-22
+- Update popup, and sync and update checks every 5 minutes
+# 0.4.3 2026-12-22
+- Meal suggestions from your recipes, pantry and recent meals
+# 0.3.2 2026-12-22
+- Release build: retry the test library download and pin its hash
+- Rasoi 0.3: meal plan, recipes, grocery list, Sheet sync, in-app updates
+- Initial commit
