@@ -21,6 +21,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import app.rasoi.core.AtHome;
+import app.rasoi.core.Item;
 import app.rasoi.core.Nutrition;
 import app.rasoi.core.Ingredient;
 import app.rasoi.core.IngredientParser;
@@ -287,60 +289,85 @@ final class RecipeScreen {
         return card;
     }
 
-    /** Healthier, easier and taste, why, and your own stars. */
-    private View tagBlock(final Recipe r) {
-        final LinearLayout block = ui.column();
-        block.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
-        fillTags(block, r);
-        return block;
-    }
-
-    private void fillTags(final LinearLayout block, final Recipe r) {
-        block.removeAllViews();
+    /** Healthier, Easy and Taste as three small chips; a tap says why. */
+    private void fillScores(final LinearLayout row, final Recipe r) {
+        row.removeAllViews();
         int health = Tags.health(r);
-        Tags.Ease ease = Tags.ease(app.store, r);
+        final Tags.Ease ease = Tags.ease(app.store, r);
         String stars = Tags.stars(app.store, r);
-        block.addView(ui.medium((health == 0 ? "" : "Healthier " + health + "/5   ") + "Easy " + ease.score + "/5"
-                + (stars.isEmpty() ? "" : "   Taste " + stars), 14, Ui.TEXT));
-
+        if (health > 0) {
+            String words = Tags.healthWords(r);
+            score(row, "Healthier " + health + "/5", "Healthier " + health + " out of 5",
+                    words.isEmpty() ? "From the nutrition estimate."
+                            : words.substring(0, 1).toUpperCase(Locale.US) + words.substring(1) + ".");
+        }
         StringBuilder why = new StringBuilder();
-        String words = Tags.healthWords(r);
-        if (!words.isEmpty()) why.append(words.substring(0, 1).toUpperCase(Locale.US)).append(words.substring(1)).append(". ");
-        why.append(ease.things)
-                .append(ease.things == 1 ? " thing" : " things").append(" to have in");
+        why.append(ease.minutes).append(ease.own ? " minutes, set at home. " : " minutes, estimated. ")
+                .append(ease.things).append(ease.things == 1 ? " thing" : " things").append(" to have in");
         if (!ease.extras.isEmpty()) why.append(", dearer or harder to get: ").append(TextUtils.join(", ", ease.extras));
         if (ease.soak) why.append(", needs soaking");
         why.append('.');
+        score(row, "Easy " + ease.score + "/5", "Easy " + ease.score + " out of 5", why.toString());
+        if (stars.isEmpty()) return;
+        StringBuilder taste = new StringBuilder();
+        for (Household.Person p : Household.people(app.store)) {
+            int given = Tags.rating(app.store, p.id, r.id);
+            if (given > 0) taste.append(p.name).append(" gave it ").append(given).append(" of 5.\n");
+        }
         Tags.Public seen = Tags.published(r.name);
         if (seen == null) {
-            why.append(" No public taste score found for this one.");
+            taste.append("No public taste score found for this one.");
         } else {
-            why.append(" TasteAtlas readers: ").append(seen.score).append(" out of 5");
-            if (!seen.like.isEmpty()) why.append(" for ").append(seen.like).append(", a close dish");
-            why.append('.');
+            taste.append("TasteAtlas readers: ").append(seen.score).append(" out of 5");
+            if (!seen.like.isEmpty()) taste.append(" for ").append(seen.like).append(", a close dish");
+            taste.append('.');
         }
-        TextView note = ui.text(why.toString(), 12, Ui.MUTED);
-        note.setPadding(0, ui.dp(2), 0, 0);
-        block.addView(note);
+        score(row, "Taste " + stars, "Taste", taste.toString());
+    }
 
-        LinearLayout timing = ui.row();
-        timing.addView(ui.text(ease.own ? "Cooking time " + ease.minutes + " min, set at home"
-                : "Cooking time about " + ease.minutes + " min, estimated", 13, Ui.TEXT),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        TextView change = ui.medium("Change", 13, Ui.PRIMARY);
-        change.setGravity(Gravity.CENTER);
-        change.setMinWidth(ui.dp(64));
-        change.setMinHeight(ui.dp(44));
-        change.setContentDescription("change cooking time");
-        change.setFocusable(true);
-        change.setOnClickListener(new View.OnClickListener() {
+    private void score(LinearLayout row, String label, final String title, final String why) {
+        TextView chip = ui.medium(label, 12, Ui.ON_TINT);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine();
+        chip.setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6));
+        chip.setBackground(ui.pressable(ui.fill(Ui.TINT, 10), 10));
+        chip.setContentDescription(label + ", why");
+        chip.setFocusable(true);
+        chip.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { app.message(title, why); }
+        });
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.setMargins(0, 0, ui.dp(6), 0);
+        row.addView(chip, p);
+    }
+
+    /** The cooking time (a tap changes it), then the meals and servings. */
+    private void fillLine(final LinearLayout line, final Recipe r, final Runnable changed) {
+        line.removeAllViews();
+        Tags.Ease ease = Tags.ease(app.store, r);
+        TextView time = ui.medium((ease.own ? "" : "~") + ease.minutes + " min  ✎", 13, Ui.PRIMARY);
+        time.setGravity(Gravity.CENTER_VERTICAL);
+        time.setMinHeight(ui.dp(40));
+        time.setContentDescription("change cooking time, now " + ease.minutes + " minutes");
+        time.setFocusable(true);
+        time.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                askTime(block, r);
+                askTime(r, changed);
             }
         });
-        timing.addView(change);
-        block.addView(timing);
+        line.addView(time);
+        String when = meals(r);
+        TextView about = ui.text("  ·  " + (when.isEmpty() ? "" : when + "  ·  ") + "serves " + r.servings,
+                13, Ui.MUTED);
+        about.setSingleLine();
+        about.setEllipsize(TextUtils.TruncateAt.END);
+        line.addView(about, Ui.weight());
+    }
 
+    /** Your own stars, and what the others gave it. */
+    private void fillRating(final LinearLayout block, final Recipe r, final Runnable changed) {
+        block.removeAllViews();
         final String me = app.me();
         final int mine = Tags.rating(app.store, me, r.id);
         LinearLayout row = ui.row();
@@ -361,7 +388,8 @@ final class RecipeScreen {
                         throw new IllegalStateException(e);
                     }
                     app.changed();
-                    fillTags(block, r);
+                    fillRating(block, r, changed);
+                    changed.run();
                 }
             });
             row.addView(star);
@@ -374,7 +402,7 @@ final class RecipeScreen {
     }
 
     /** Sets how long a dish takes at home, which Easy then goes by. */
-    private void askTime(final LinearLayout block, final Recipe r) {
+    private void askTime(final Recipe r, final Runnable changed) {
         final Tags.Ease now = Tags.ease(app.store, r);
         final EditText minutes = ui.input("Minutes", String.valueOf(now.minutes));
         minutes.setInputType(InputType.TYPE_CLASS_NUMBER);
@@ -392,13 +420,13 @@ final class RecipeScreen {
                         int value = typed.isEmpty() ? 0 : Integer.parseInt(typed);
                         // Saving the estimate unchanged leaves it an estimate.
                         if (value == 0 || (!now.own && value == now.minutes)) return;
-                        keepTime(block, r, value);
+                        keepTime(r, value, changed);
                     }
                 });
         if (now.own) {
             builder.setNeutralButton("Use estimate", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int which) {
-                    keepTime(block, r, 0);
+                    keepTime(r, 0, changed);
                 }
             });
         }
@@ -406,76 +434,40 @@ final class RecipeScreen {
         minutes.requestFocus();
     }
 
-    private void keepTime(LinearLayout block, Recipe r, int minutes) {
+    private void keepTime(Recipe r, int minutes, Runnable changed) {
         try {
             Tags.setTime(app.store, r.id, minutes);
         } catch (org.json.JSONException e) {
             throw new IllegalStateException(e);
         }
         app.changed();
-        fillTags(block, r);
+        changed.run();
     }
 
-    /** The big picture, then what goes in it and how. */
+    /** A short head (time, picture, scores, links), then tabs for what goes in it and how. */
     void view(String id) {
         final Recipe r = app.store.recipe(id);
         if (r == null) return;
         final Sheet sheet = new Sheet(app, r.name);
-        sheet.body.addView(app.images.tile(r.name, 18),
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(210)));
-        String credit = app.images.credit(r.name);
-        if (!credit.isEmpty()) {
-            TextView by = ui.text("Photo: " + credit + " (Wikimedia Commons)", 11, Ui.MUTED);
-            by.setPadding(ui.dp(4), ui.dp(4), ui.dp(4), 0);
-            sheet.body.addView(by);
-        }
-        TextView about = ui.text(meals(r) + "  ·  serves " + r.servings, 13, Ui.MUTED);
-        about.setPadding(ui.dp(4), ui.dp(8), 0, 0);
-        sheet.body.addView(about);
-        sheet.body.addView(tagBlock(r), Ui.match());
-        LinearLayout video = ui.row();
-        action(video, r.video.isEmpty() ? "▶ Search YouTube" : "▶ Watch video", new View.OnClickListener() {
-            public void onClick(View v) {
-                if (r.video.isEmpty()) open(Videos.search(r.name));
-                else preview(r.name, r.video);
+
+        final LinearLayout line = ui.row();
+        line.setPadding(ui.dp(4), 0, ui.dp(4), 0);
+        final LinearLayout scores = ui.row();
+        scores.setPadding(ui.dp(2), ui.dp(8), 0, 0);
+        final Runnable changed = new Runnable() {
+            public void run() {
+                fillLine(line, r, this);
+                fillScores(scores, r);
             }
-        });
-        if (!r.reel.isEmpty()) {
-            action(video, "▶ Watch reel", new View.OnClickListener() {
-                public void onClick(View v) { previewReel(r); }
-            });
-        }
-        video.setTag("t-video");
-        sheet.body.addView(video, Ui.match());
-        if (!r.pin.isEmpty()) {
-            // Three would be too narrow on a phone, so a third one gets its own line.
-            LinearLayout line = r.reel.isEmpty() ? video : ui.row();
-            action(line, "View pin", new View.OnClickListener() {
-                public void onClick(View v) { previewPin(r); }
-            });
-            if (line != video) sheet.body.addView(line, Ui.match());
-        }
-        Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
-        if (facts.known()) {
-            sheet.body.addView(ui.heading("Nutrition (estimate)"));
-            sheet.body.addView(NutritionViews.grid(app, facts, Nutrition.portionName(app.store, r, app.me()),
-                    new View.OnClickListener() {
-                        public void onClick(View v) { nutrition(r); }
-                    }), Ui.match());
-        }
-        sheet.body.addView(ui.heading("Ingredients"));
-        for (Ingredient i : r.ingredients) {
-            LinearLayout line = ui.row();
-            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38));
-            tile.setMargins(ui.dp(4), ui.dp(3), ui.dp(10), ui.dp(3));
-            line.addView(app.images.tile(i.name, 10), tile);
-            line.addView(ui.text(IngredientParser.format(i), 15, Ui.TEXT), Ui.weight());
-            sheet.body.addView(line);
-        }
-        if (!r.method.isEmpty()) {
-            sheet.body.addView(ui.heading("Method"));
-            sheet.body.addView(ui.text(r.method, 15, Ui.TEXT));
-        }
+        };
+        changed.run();
+        sheet.body.addView(line, Ui.match());
+        sheet.body.addView(picture(r), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                ui.dp(photoHeightDp())));
+        sheet.body.addView(scores, Ui.match());
+        sheet.body.addView(links(r), Ui.match());
+        tabs(sheet, r, changed);
+
         LinearLayout actions = ui.row();
         actions.addView(ui.button("Add to week", true, new View.OnClickListener() {
             public void onClick(View v) {
@@ -512,6 +504,198 @@ final class RecipeScreen {
         actions.setTag("t-actions");
         sheet.footer.addView(actions, Ui.match());
         sheet.show();
+    }
+
+    /** Short enough to leave the ingredients in sight; a little taller where there is room to spare. */
+    private int photoHeightDp() {
+        int tall = app.getResources().getConfiguration().screenHeightDp;
+        return app.wide() && tall >= 750 ? 220 : tall < 700 ? 120 : 150;
+    }
+
+    /** The dish, with its photo credit one tap away. */
+    private View picture(final Recipe r) {
+        FrameLayout frame = new FrameLayout(app);
+        frame.addView(app.images.tile(r.name, 18), new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        final String credit = app.images.credit(r.name);
+        if (credit.isEmpty()) return frame;
+        TextView info = ui.text("i", 14, Ui.ON_PHOTO);
+        info.setTypeface(Ui.MEDIUM);
+        info.setGravity(Gravity.CENTER);
+        info.setBackground(ui.fill(0x99000000, 13));
+        FrameLayout touch = new FrameLayout(app);
+        touch.addView(info, new FrameLayout.LayoutParams(ui.dp(26), ui.dp(26), Gravity.CENTER));
+        touch.setContentDescription("photo credit");
+        touch.setFocusable(true);
+        touch.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                app.message("Photo credit", credit + " (Wikimedia Commons)\n\nEvery photo's credit and page "
+                        + "are under Sync, Photo credits.");
+            }
+        });
+        frame.addView(touch, new FrameLayout.LayoutParams(ui.dp(44), ui.dp(44), Gravity.BOTTOM | Gravity.END));
+        return frame;
+    }
+
+    /** Video, reel and pin in one small row. */
+    private View links(final Recipe r) {
+        LinearLayout row = ui.row();
+        link(row, r.video.isEmpty() ? "▶ Search YouTube" : "▶ Video", r.video.isEmpty() ? "search YouTube"
+                : "watch video", new View.OnClickListener() {
+            public void onClick(View v) {
+                if (r.video.isEmpty()) open(Videos.search(r.name));
+                else preview(r.name, r.video);
+            }
+        });
+        if (!r.reel.isEmpty()) {
+            link(row, "▶ Reel", "watch reel", new View.OnClickListener() {
+                public void onClick(View v) { previewReel(r); }
+            });
+        }
+        if (!r.pin.isEmpty()) {
+            link(row, "Pin", "view pin", new View.OnClickListener() {
+                public void onClick(View v) { previewPin(r); }
+            });
+        }
+        row.setTag("t-video");
+        row.setPadding(ui.dp(2), ui.dp(8), 0, 0);
+        return row;
+    }
+
+    private void link(LinearLayout row, String label, String description, View.OnClickListener click) {
+        TextView chip = ui.chip(label, false, click);
+        chip.setSingleLine();
+        chip.setContentDescription(description);
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        p.setMargins(0, 0, ui.dp(8), 0);
+        row.addView(chip, p);
+    }
+
+    /** Ingredients, Method and Nutrition, one at a time, Ingredients first. */
+    private void tabs(Sheet sheet, final Recipe r, final Runnable changed) {
+        final String[] names = {"Ingredients", "Method", "Nutrition"};
+        final TextView[] heads = new TextView[names.length];
+        final View[] marks = new View[names.length];
+        final LinearLayout page = ui.column();
+        page.setPadding(ui.dp(4), ui.dp(8), ui.dp(4), 0);
+        // Keeps the sheet from jumping when a short tab replaces a long one.
+        page.setMinimumHeight(ui.dp(260));
+        LinearLayout bar = ui.row();
+        for (int i = 0; i < names.length; i++) {
+            final int which = i;
+            LinearLayout head = ui.column();
+            heads[i] = ui.medium(names[i], 14, Ui.MUTED);
+            heads[i].setGravity(Gravity.CENTER);
+            heads[i].setMinHeight(ui.dp(42));
+            head.addView(heads[i], Ui.match());
+            marks[i] = new View(app);
+            head.addView(marks[i], new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(2)));
+            head.setFocusable(true);
+            head.setContentDescription(names[i] + " tab");
+            head.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    show(which, heads, marks, page, r, changed);
+                }
+            });
+            bar.addView(head, Ui.weight());
+        }
+        LinearLayout.LayoutParams bp = Ui.match();
+        bp.setMargins(0, ui.dp(8), 0, 0);
+        sheet.body.addView(bar, bp);
+        sheet.body.addView(page, Ui.match());
+        show(0, heads, marks, page, r, changed);
+    }
+
+    private void show(int which, TextView[] heads, View[] marks, LinearLayout page, Recipe r, Runnable changed) {
+        for (int i = 0; i < heads.length; i++) {
+            heads[i].setTextColor(i == which ? Ui.PRIMARY : Ui.MUTED);
+            heads[i].setSelected(i == which);
+            marks[i].setBackgroundColor(i == which ? Ui.PRIMARY : Ui.OUTLINE);
+        }
+        page.removeAllViews();
+        if (which == 0) ingredients(page, r);
+        else if (which == 1) method(page, r, changed);
+        else nutritionPage(page, r);
+    }
+
+    /** What goes in, each marked with whether it is already in the kitchen. */
+    private void ingredients(LinearLayout page, Recipe r) {
+        if (r.ingredients.isEmpty()) {
+            page.addView(ui.text("No ingredients saved for this dish yet.", 14, Ui.MUTED));
+            return;
+        }
+        List<Item> pantry = app.store.pantry();
+        List<AtHome.Mark> marks = new ArrayList<AtHome.Mark>();
+        int ready = 0;
+        for (Ingredient i : r.ingredients) {
+            AtHome.Mark mark = AtHome.of(app.store, i, pantry);
+            marks.add(mark);
+            if (mark.ready()) ready++;
+        }
+        TextView count = ui.text(ready == marks.size() ? "Everything is at home"
+                : ready + " of " + marks.size() + " at home", 12, Ui.MUTED);
+        count.setPadding(0, 0, 0, ui.dp(4));
+        page.addView(count);
+        for (int n = 0; n < marks.size(); n++) {
+            Ingredient i = r.ingredients.get(n);
+            AtHome.Mark mark = marks.get(n);
+            LinearLayout line = ui.row();
+            line.setMinimumHeight(ui.dp(44));
+            LinearLayout.LayoutParams tile = new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36));
+            tile.setMargins(0, ui.dp(3), ui.dp(10), ui.dp(3));
+            line.addView(app.images.tile(i.name, 10), tile);
+            line.addView(ui.text(IngredientParser.format(i), 15, Ui.TEXT), Ui.weight());
+            String words;
+            if (mark.state == AtHome.State.HAVE) words = "✓ At home";
+            else if (mark.state == AtHome.State.BASIC) words = "✓ Basic";
+            else if (mark.state == AtHome.State.SOME) words = "Only " + mark.held;
+            else if (mark.state == AtHome.State.LOW) words = "Running low";
+            else words = "Not at home";
+            TextView where = mark.ready() ? ui.text(words, 12, Ui.MUTED) : ui.medium(words, 12, Ui.PRIMARY);
+            where.setPadding(ui.dp(8), 0, 0, 0);
+            line.addView(where);
+            page.addView(line);
+        }
+    }
+
+    /** How to cook it, and your stars at the end, for after you have. */
+    private void method(LinearLayout page, final Recipe r, Runnable changed) {
+        if (r.method.isEmpty()) {
+            page.addView(ui.text("No method saved for this dish yet.", 14, Ui.MUTED));
+            TextView add = ui.button("Add a method", false, new View.OnClickListener() {
+                public void onClick(View v) {
+                    if (app.sheet != null) app.sheet.dialog.dismiss();
+                    edit(r);
+                }
+            });
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            p.setMargins(0, ui.dp(8), 0, 0);
+            page.addView(add, p);
+        } else {
+            TextView text = ui.text(r.method, 15, Ui.TEXT);
+            text.setLineSpacing(0, 1.2f);
+            page.addView(text);
+        }
+        LinearLayout rating = ui.column();
+        rating.setPadding(0, ui.dp(16), 0, 0);
+        fillRating(rating, r, changed);
+        page.addView(rating, Ui.match());
+    }
+
+    private void nutritionPage(LinearLayout page, final Recipe r) {
+        Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
+        if (!facts.known()) {
+            page.addView(ui.text("No estimate for this dish: too little is known about its ingredients.",
+                    14, Ui.MUTED));
+            return;
+        }
+        page.addView(NutritionViews.grid(app, facts, Nutrition.portionName(app.store, r, app.me()),
+                new View.OnClickListener() {
+                    public void onClick(View v) { nutrition(r); }
+                }), Ui.match());
     }
 
     /** The video's picture first, so you can see it is the right one before leaving the app. */
@@ -848,13 +1032,6 @@ final class RecipeScreen {
                 .setNegativeButton("Cancel", null).show();
     }
 
-
-    private void action(LinearLayout row, String label, View.OnClickListener click) {
-        row.setGravity(Gravity.TOP); // centred, a child with a top margin only is cut off below
-        LinearLayout.LayoutParams p = Ui.weight();
-        p.setMargins(ui.dp(3), ui.dp(6), ui.dp(3), 0);
-        row.addView(ui.button(label, false, click), p);
-    }
 
     private void edit(final Recipe r) {
         LinearLayout form = ui.column();
