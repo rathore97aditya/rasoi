@@ -1449,7 +1449,26 @@ public class CoreTest {
         check(none.lines.isEmpty() && none.rest.isEmpty(), "no words, no bill");
     }
 
+    static void atHome() throws Exception {
+        Store store = new Store();
+        Shopping.addToPantry(store, IngredientParser.parseAll("500 g paneer\n2 onion"));
+        store.savePantry(null, IngredientParser.parse("ginger"));
+        java.util.List<Item> pantry = store.pantry();
+        check(AtHome.of(store, IngredientParser.parse("200 g paneer"), pantry).state == AtHome.State.HAVE, "enough");
+        AtHome.Mark some = AtHome.of(store, IngredientParser.parse("1 kg paneer"), pantry);
+        check(some.state == AtHome.State.SOME && some.held.equals("500 g"), "not enough says how much there is");
+        check(AtHome.of(store, IngredientParser.parse("1 onion"), pantry).state == AtHome.State.HAVE, "counted");
+        check(AtHome.of(store, IngredientParser.parse("2 tomato"), pantry).state == AtHome.State.MISSING, "none");
+        check(AtHome.of(store, IngredientParser.parse("ginger"), pantry).state == AtHome.State.HAVE, "no amount");
+        check(AtHome.of(store, IngredientParser.parse("1 tsp turmeric powder"), pantry).state == AtHome.State.BASIC,
+                "a basic is taken to be there");
+        Staples.set(store, "turmeric powder", true);
+        check(AtHome.of(store, IngredientParser.parse("1 tsp turmeric powder"), pantry).state == AtHome.State.LOW,
+                "unless it was marked low");
+    }
+
     public static void main(String[] args) throws Exception {
+        atHome();
         household();
         units();
         hunger();
