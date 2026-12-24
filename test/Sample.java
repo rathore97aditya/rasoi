@@ -8,6 +8,18 @@ public class Sample {
     public static void main(String[] args) throws Exception {
         Store store = new Store();
         Seed.apply(store);
+        MoreRecipes.add(store);
+        Recipe aglio = store.recipe("seed-x-aglio-olio");
+        aglio.video = "https://youtu.be/dQw4w9WgXcQ";
+        aglio.reel = "https://www.instagram.com/reel/Cabc123/";
+        aglio.pin = "https://www.pinterest.com/pin/123456789012345/";
+        store.saveRecipe(aglio);
+        store.savePantry(null, IngredientParser.parse("500 g spaghetti"));
+        store.savePantry(null, IngredientParser.parse("garlic"));
+        Recipe bare = new Recipe();
+        bare.name = "Aam panna";
+        bare.ingredients = IngredientParser.parseAll("2 raw mango\n3 tbsp sugar");
+        store.saveRecipe(bare);
         String today = Dates.today();
         plan(store, today, "B", "seed-poha");
         PlanEntry lunch = plan(store, today, "L", "seed-dal");
