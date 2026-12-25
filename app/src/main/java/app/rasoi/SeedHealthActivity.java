@@ -6,6 +6,7 @@ import android.health.connect.HealthConnectException;
 import android.health.connect.HealthConnectManager;
 import android.health.connect.InsertRecordsResponse;
 import android.health.connect.datatypes.*;
+import android.health.connect.datatypes.Record;
 import android.health.connect.datatypes.units.*;
 import android.os.Bundle;
 import android.os.OutcomeReceiver;
