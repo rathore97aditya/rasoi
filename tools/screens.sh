@@ -55,49 +55,19 @@ $adb shell run-as app.rasoi mkdir -p shared_prefs
 $adb shell run-as app.rasoi cp /data/local/tmp/me.xml shared_prefs/rasoi.xml
 size 1080x2340 450
 open 45
-shot a1-week-unset; texts a1
 tap "your targets" || true
-shot a2-sheet-empty; texts a2
-tapText "Edit my details" || true
-shot a3-details
-tap "Weight in kg" || true
-$adb shell input text 70; sleep 2; $adb shell input keyevent BACK; sleep 2
-tapText "SAVE" || tapText "Save" || true
-shot a4-typed; texts a4
-# The real question from Health Connect.
 tapText "Connect Samsung Health" || true
-sleep 6; shot b1-ask; texts b1
+sleep 6
+tapText "Get started" || true
+sleep 6; shot b4-list; texts b4
 tapText "Allow all" || true
-shot b2-allow-all; texts b2
+shot b5-all-on; texts b5
 tapText "Allow\"" || true
-sleep 8; shot b3-after; texts b3
-# Made-up readings, then read them.
-for p in STEPS SLEEP HEART_RATE NUTRITION EXERCISE TOTAL_CALORIES_BURNED WEIGHT HEIGHT BODY_FAT BASAL_METABOLIC_RATE BLOOD_PRESSURE; do
-    $adb shell pm grant app.rasoi android.permission.health.WRITE_$p || true
-    $adb shell pm grant app.rasoi android.permission.health.READ_$p || true
-done
-$adb shell am start -n app.rasoi/.SeedHealthActivity; sleep 15
-$adb logcat -d -s RasoiSeed || true
-open 12
-tap "your targets" || true
-tapText "Read again" || { up; tapText "Read again" || true; }
-sleep 20
-$adb shell input keyevent BACK; sleep 3
-shot c1-week-set; texts c1
-tap "your targets" || true
-shot c2-sheet; texts c2
-up; shot c3-sheet-data; texts c3
-up; shot c4-sheet-more; texts c4
-up; shot c5-sheet-end; texts c5
-$adb shell input keyevent BACK; sleep 3
-tap "Sync" || true; up; shot d1-sync
-$adb shell cmd uimode night yes; sleep 3
-size 904x2316 420
-open 14; shot e1-cover-week; tap "your targets" || true; shot e2-cover-sheet
-$adb shell cmd uimode night no; sleep 3
-size 1752x2800 340
-open 14; shot f1-tab-week
-$adb logcat -d | grep -E "RasoiSeed|Health Connect|HealthConnect.*(Exception|denied)" | grep -i rasoi | head -20 || true
+sleep 10; shot b6-more; texts b6
+# Past-data question, if Android asks it separately.
+tapText "Allow\"" || true
+sleep 15; shot b7-back; texts b7
+$adb shell dumpsys package app.rasoi | grep "permission.health" | grep -c "granted=true" || true
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt
 $adb shell pidof app.rasoi
