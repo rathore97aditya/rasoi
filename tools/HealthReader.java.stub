@@ -1,0 +1,22 @@
+package app.rasoi;
+
+import android.app.Activity;
+import android.content.Context;
+import app.rasoi.core.Health;
+
+/** Stand-in for the hand build. */
+final class HealthReader {
+    private HealthReader() { }
+
+    static boolean available(Context c) { return false; }
+
+    static int allowed(Context c) { return 0; }
+
+    static int asked() { return 0; }
+
+    static void ask(Activity a, int code) { }
+
+    static boolean manage(Activity a) { return false; }
+
+    static Health read(Context c) { return new Health(); }
+}

@@ -18,6 +18,11 @@ public final class Dates {
         return iso().format(new Date());
     }
 
+    /** The day a moment falls on, on this phone's clock. */
+    public static String of(long millis) {
+        return iso().format(new Date(millis));
+    }
+
     private static Calendar calendar(String date) {
         try {
             Calendar c = Calendar.getInstance();
