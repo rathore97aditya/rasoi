@@ -58,7 +58,7 @@ open 45
 tap "your targets" || true
 tapText "Connect Samsung Health" || true
 sleep 6
-tapText "Get started" || true
+tapText "Get started\"" || true
 sleep 6; shot b4-list; texts b4
 tapText "Allow all" || true
 shot b5-all-on; texts b5
