@@ -179,6 +179,64 @@ final class Images {
 
     /** {@code look} false keeps the emoji: for typed words that are not a dish or grocery yet. */
     View tile(String name, int radiusDp, boolean look) {
+        return frame(name, radiusDp, look, false);
+    }
+
+    /**
+     * A tile for a dish's own picture, shown large: all of it is in view, and a blurred copy of
+     * it fills whatever room its shape leaves.
+     */
+    View whole(String name, int radiusDp) {
+        return frame(name, radiusDp, true, true);
+    }
+
+    /** The front picture of a {@link #whole} tile, which gives the one behind a soft copy. */
+    private static final class Whole extends ImageView {
+        private final ImageView behind;
+
+        Whole(Context context, ImageView behind) {
+            super(context);
+            this.behind = behind;
+            setScaleType(ScaleType.FIT_CENTER);
+        }
+
+        @Override
+        public void setImageBitmap(Bitmap b) {
+            super.setImageBitmap(b);
+            behind.setImageBitmap(b == null ? null : soft(b));
+        }
+    }
+
+    /** A very small, blurred copy: stretched over a large space it reads as a soft wash. */
+    private static Bitmap soft(Bitmap from) {
+        int w = 40, h = Math.max(8, Math.min(80, Math.round(40f * from.getHeight() / from.getWidth())));
+        Bitmap small = Bitmap.createScaledBitmap(from, w, h, true).copy(Bitmap.Config.ARGB_8888, true);
+        int[] px = new int[w * h], out = new int[w * h];
+        small.getPixels(px, 0, w, 0, 0, w, h);
+        for (int pass = 0; pass < 3; pass++) {
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int r = 0, g = 0, b = 0, n = 0;
+                    for (int dy = -2; dy <= 2; dy++) {
+                        for (int dx = -2; dx <= 2; dx++) {
+                            int i = Math.max(0, Math.min(h - 1, y + dy)) * w + Math.max(0, Math.min(w - 1, x + dx));
+                            r += px[i] >> 16 & 0xff;
+                            g += px[i] >> 8 & 0xff;
+                            b += px[i] & 0xff;
+                            n++;
+                        }
+                    }
+                    out[y * w + x] = 0xff000000 | r / n << 16 | g / n << 8 | b / n;
+                }
+            }
+            System.arraycopy(out, 0, px, 0, px.length);
+        }
+        small.setPixels(px, 0, w, 0, 0, w, h);
+        // Stretched in two steps, so the last one does not show the small picture's squares.
+        return Bitmap.createScaledBitmap(small, w * 4, h * 4, true);
+    }
+
+    private View frame(String name, int radiusDp, boolean look, boolean whole) {
         FrameLayout frame = new FrameLayout(context);
         frame.setBackground(ui.fill(Ui.TINT, radiusDp));
         final int radius = ui.dp(radiusDp);
@@ -193,8 +251,19 @@ final class Images {
         emoji.setGravity(Gravity.CENTER);
         frame.addView(emoji, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        ImageView photo = new ImageView(context);
-        photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageView photo;
+        if (whole) {
+            ImageView behind = new ImageView(context);
+            behind.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            behind.setColorFilter(0x40000000, android.graphics.PorterDuff.Mode.SRC_ATOP);
+            behind.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            frame.addView(behind, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT));
+            photo = new Whole(context, behind);
+        } else {
+            photo = new ImageView(context);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        }
         photo.setContentDescription(name);
         frame.addView(photo, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
@@ -270,8 +339,10 @@ final class Images {
     /** Whether the web has something to add: a picture this phone lacks or an older pick. */
     private boolean wanted(String name) {
         String key = Photos.key(name), web = webKey(name);
-        return !offline && fromWeb() && !own(key).exists() && !web(web).exists()
-                && System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
+        if (offline || !fromWeb() || own(key).exists() || web(web).exists()) return false;
+        // A picture we ship is asked for even if Wikipedia had none when the dish was new.
+        return (packUrl != null && pack.containsKey(web))
+                || System.currentTimeMillis() - prefs.getLong("none:" + web, 0) >= ASK_AGAIN;
     }
 
     /** Puts the picture already on the phone into the view, and any other view of the same name. */

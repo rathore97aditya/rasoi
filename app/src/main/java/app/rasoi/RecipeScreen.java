@@ -247,7 +247,7 @@ final class RecipeScreen {
         card.setBackground(ui.pressable(ui.fill(Ui.CARD, 18), 18));
         card.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(8));
         FrameLayout photo = new FrameLayout(app);
-        photo.addView(app.images.tile(r.name, 14), new FrameLayout.LayoutParams(
+        photo.addView(app.images.whole(r.name, 14), new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         ImageView plus = ui.iconButton(R.drawable.ic_add, "add " + r.name + " to the week",
                 new View.OnClickListener() {
@@ -263,7 +263,9 @@ final class RecipeScreen {
         pp.setMargins(0, 0, ui.dp(6), ui.dp(6));
         plus.setTag("t-card-plus");
         photo.addView(plus, pp);
-        card.addView(photo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(124)));
+        card.addView(photo, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                // The shape most photos are, so there is little to fill at the sides.
+                ui.dp(Math.max(124, Math.min(170, cardPhotoDp() * 3 / 4)))));
         Nutrition.Result facts = Nutrition.usual(app.store, r, app.me());
         card.addView(NutritionViews.strip(app, facts, cardPhotoDp() - 8, new View.OnClickListener() {
             public void onClick(View v) { nutrition(r); }
@@ -348,7 +350,7 @@ final class RecipeScreen {
         Tags.Ease ease = Tags.ease(app.store, r);
         TextView time = ui.medium((ease.own ? "" : "~") + ease.minutes + " min  ✎", 13, Ui.PRIMARY);
         time.setGravity(Gravity.CENTER_VERTICAL);
-        time.setMinHeight(ui.dp(40));
+        time.setMinHeight(ui.dp(32));
         time.setContentDescription("change cooking time, now " + ease.minutes + " minutes");
         time.setFocusable(true);
         time.setOnClickListener(new View.OnClickListener() {
@@ -453,7 +455,7 @@ final class RecipeScreen {
         final LinearLayout line = ui.row();
         line.setPadding(ui.dp(4), 0, ui.dp(4), 0);
         final LinearLayout scores = ui.row();
-        scores.setPadding(ui.dp(2), ui.dp(8), 0, 0);
+        scores.setPadding(ui.dp(2), ui.dp(6), 0, 0);
         final Runnable changed = new Runnable() {
             public void run() {
                 fillLine(line, r, this);
@@ -506,16 +508,20 @@ final class RecipeScreen {
         sheet.show();
     }
 
-    /** Short enough to leave the ingredients in sight; a little taller where there is room to spare. */
+    /**
+     * Tall enough for the whole dish to show well, but never more than about a quarter of the
+     * screen, so that the ingredients stay in sight.
+     */
     private int photoHeightDp() {
         int tall = app.getResources().getConfiguration().screenHeightDp;
-        return app.wide() && tall >= 750 ? 220 : tall < 700 ? 120 : 150;
+        int across = Math.min(MainActivity.PANEL_DP, app.getResources().getConfiguration().screenWidthDp) - 20;
+        return Math.max(120, Math.min(across * 58 / 100, tall * 245 / 1000));
     }
 
     /** The dish, with its photo credit one tap away. */
     private View picture(final Recipe r) {
         FrameLayout frame = new FrameLayout(app);
-        frame.addView(app.images.tile(r.name, 18), new FrameLayout.LayoutParams(
+        frame.addView(app.images.whole(r.name, 18), new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         final String credit = app.images.credit(r.name);
         if (credit.isEmpty()) return frame;
@@ -558,7 +564,7 @@ final class RecipeScreen {
             });
         }
         row.setTag("t-video");
-        row.setPadding(ui.dp(2), ui.dp(8), 0, 0);
+        row.setPadding(ui.dp(2), ui.dp(6), 0, 0);
         return row;
     }
 
@@ -602,7 +608,7 @@ final class RecipeScreen {
             bar.addView(head, Ui.weight());
         }
         LinearLayout.LayoutParams bp = Ui.match();
-        bp.setMargins(0, ui.dp(8), 0, 0);
+        bp.setMargins(0, ui.dp(2), 0, 0);
         sheet.body.addView(bar, bp);
         sheet.body.addView(page, Ui.match());
         show(0, heads, marks, page, r, changed);
@@ -936,7 +942,7 @@ final class RecipeScreen {
         frame.setClipToOutline(true);
         View photo;
         if (cover == null) {
-            photo = app.images.tile(r.name, 14);
+            photo = app.images.whole(r.name, 14);
         } else {
             ImageView shot = new ImageView(app);
             shot.setImageBitmap(cover);

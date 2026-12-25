@@ -757,7 +757,7 @@ final class WeekScreen {
             LinearLayout card = ui.column();
             card.setBackground(ui.fill(Ui.CARD, 14));
             card.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
-            card.addView(app.images.tile(r.name, 14),
+            card.addView(app.images.whole(r.name, 14),
                     new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(96)));
             TextView name = ui.text(r.name, 13, Ui.TEXT);
             name.setTypeface(Ui.MEDIUM);
