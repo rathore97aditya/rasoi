@@ -213,6 +213,8 @@ public class MainActivity extends Activity {
         if (tour == null) reopen();
         sync(false);
         updater.resume();
+        // Also picks up what was switched on in Health Connect while away.
+        TargetsScreen.refresh(this, false);
         Reminders.schedule(this);
         handler.postDelayed(periodic, EVERY);
     }
@@ -804,6 +806,11 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == ShopWalk.ASK) {
             ShopWalk.answered(this);
+            return;
+        }
+        if (code == TargetsScreen.ASK) {
+            TargetsScreen.refresh(this, true);
+            redraw();
             return;
         }
         if (code != Reminders.ASK || results.length == 0) return;

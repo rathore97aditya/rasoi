@@ -1467,7 +1467,69 @@ public class CoreTest {
                 "unless it was marked low");
     }
 
+    static void targets() throws Exception {
+        long now = System.currentTimeMillis();
+        String today = "2026-12-25";
+        Targets.Me me = new Targets.Me();
+        Health h = new Health();
+        check(Targets.of(me, h, today, now) == null, "no weight, no target");
+        me.weight = 70;
+        me.weightAt = now;
+        Targets.Target rough = Targets.of(me, h, today, now);
+        check(rough.kcal == 2120 && rough.protein == 85, "weight alone: " + rough.kcal + " " + rough.protein);
+        me.height = 175;
+        me.age = 30;
+        me.sex = "m";
+        // 10*70 + 6.25*175 - 150 + 5 = 1648.75, times 1.375
+        check(Targets.of(me, h, today, now).kcal == 2270, "formula: " + Targets.of(me, h, today, now).kcal);
+        h.latest.put("bmr", new Health.Reading(1700, 0, now));
+        for (int i = 1; i <= 7; i++) h.day(Dates.plusDays(today, -i), "steps", 8000);
+        // 1700*1.2 + 5000*70*0.0004 = 2180
+        check(Targets.of(me, h, today, now).kcal == 2180, "watch and steps: " + Targets.of(me, h, today, now).kcal);
+        me.goal = Targets.LOSE;
+        Targets.Target lose = Targets.of(me, h, today, now);
+        check(lose.kcal == 1780 && lose.protein == 110, "losing: " + lose.kcal + " " + lose.protein);
+        h.latest.put("bmr", new Health.Reading(2400, 0, now));
+        h.days.clear();
+        me.activity = Targets.LOW;
+        check(Targets.of(me, h, today, now).kcal == 2480, "never below rest: " + Targets.of(me, h, today, now).kcal);
+        h.latest.put("weight", new Health.Reading(80, 0, now + 1000));
+        check(Targets.weight(me, h) == 80, "a newer watch weight wins");
+        h.latest.put("weight", new Health.Reading(80, 0, now - 1000));
+        check(Targets.weight(me, h) == 70, "a newer typed weight wins");
+        Health.Workout w = new Health.Workout();
+        w.name = "running";
+        w.minutes = 30;
+        w.kcal = 300;
+        w.start = now;
+        h.workouts.add(w);
+        h.day(today, "sleep", 400);
+        Health back = Health.load(h.save());
+        check(back.workouts.get(0).name.equals("running") && back.on(today, "sleep") == 400
+                && back.latest.get("weight").value == 80, "kept and read back");
+        check(Health.load("rubbish").empty() && Targets.Me.load(me.save()).goal.equals(Targets.LOSE), "loads");
+        Store store = new Store();
+        Seed.apply(store);
+        PlanEntry p = new PlanEntry();
+        p.date = today;
+        p.meal = "L";
+        p.recipeId = "seed-dal";
+        store.savePlan(p);
+        PlanEntry typed = new PlanEntry();
+        typed.date = today;
+        typed.meal = "S";
+        typed.title = "Chai";
+        store.savePlan(typed);
+        Targets.Planned planned = Targets.planned(store, today, "");
+        check(planned.dishes == 1 && planned.uncounted == 1 && planned.kcal > 0 && planned.protein > 0, "planned");
+        Household.setNames(store, "Asha", "Ravi");
+        Household.setEaters(store, today, "L", "person:2");
+        check(Targets.planned(store, today, "person:1").dishes == 0, "not eating it");
+        check(Targets.planned(store, today, "person:2").dishes == 1, "eating it");
+    }
+
     public static void main(String[] args) throws Exception {
+        targets();
         atHome();
         household();
         units();

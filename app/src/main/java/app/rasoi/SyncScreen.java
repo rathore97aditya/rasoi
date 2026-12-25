@@ -63,6 +63,12 @@ final class SyncScreen {
         }
 
         household(page);
+        if (TargetsScreen.shown(app)) {
+            page.addView(ui.option("Your targets and Samsung Health", "Calories and protein, on this phone only",
+                    new View.OnClickListener() {
+                        public void onClick(View v) { new TargetsScreen(app).open(); }
+                    }));
+        }
         page.addView(ui.option("What's new", "What changed in each version", new View.OnClickListener() {
             public void onClick(View v) { whatsNew(); }
         }));

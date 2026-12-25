@@ -49,6 +49,9 @@ final class WeekScreen {
         List<PlanEntry> plan = app.store.plan(app.week, Dates.plusDays(app.week, 6));
         String open = openDay();
         header(page);
+        if (TargetsScreen.shown(app) && app.week.equals(Dates.weekStart(Dates.today()))) {
+            page.addView(new TargetsScreen(app).weekCard(), spaced(10));
+        }
         LinearLayout days = page;
         if (app.wide()) {
             // Unfolded: the open day on the left, the week beside it.

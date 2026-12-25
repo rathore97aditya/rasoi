@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Gemini key and shop sign-ins are not copied into the phone's cloud backup. -->
+<!-- Health readings, the Gemini key and shop sign-ins are not copied into the phone's cloud backup. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="secrets.xml" />
+    <exclude domain="sharedpref" path="health.xml" />
 </full-backup-content>
