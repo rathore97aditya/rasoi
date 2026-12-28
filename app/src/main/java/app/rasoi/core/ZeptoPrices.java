@@ -75,7 +75,7 @@ public final class ZeptoPrices {
         return offers(Zepto.body(result));
     }
 
-    static List<Offer> offers(Object body) {
+    public static List<Offer> offers(Object body) {
         List<Offer> out = new ArrayList<Offer>();
         collect(body, out, 0);
         return out;
@@ -201,7 +201,7 @@ public final class ZeptoPrices {
     }
 
     /** Packs that cover {@code need} in the base {@code unit}; -1 when the two cannot be compared. */
-    static int packs(String item, double need, String unit, String pack) {
+    public static int packs(String item, double need, String unit, String pack) {
         // No amount, or "one of it": one pack.
         if (need <= 0 || (unit.isEmpty() && need <= 1) || unit.equals("packet")) {
             return unit.equals("packet") && need > 1 ? (int) Math.ceil(need - 1e-6) : 1;
