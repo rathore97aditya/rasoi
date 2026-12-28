@@ -214,8 +214,8 @@ final class Ui {
         up.setVisibility(View.GONE);
         up.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                scroll.fling(0);
-                scroll.scrollTo(0, 0);
+                // Also takes over from a list that is still flinging.
+                scroll.smoothScrollTo(0, 0);
             }
         });
         android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(

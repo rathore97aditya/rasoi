@@ -110,6 +110,14 @@ public final class Find {
         return d[a.length()][b.length()];
     }
 
+    /** The same word with two neighbouring letters the other way round. */
+    private static boolean swapped(String a, String b) {
+        for (int i = 1; i < a.length(); i++) {
+            if (b.equals(a.substring(0, i - 1) + a.charAt(i) + a.charAt(i - 1) + a.substring(i + 1))) return true;
+        }
+        return false;
+    }
+
     /** How well a typed word fits a word of the recipe, from 0 to 1. Under 0.6 is a guess at a typo. */
     private static double fit(String typed, String word) {
         if (typed.equals(word)) return 1;
@@ -122,6 +130,9 @@ public final class Find {
         // Slips of the finger rarely land on the first letter.
         if (typed.length() >= 4 && typed.charAt(0) == word.charAt(0)) {
             int most = typed.length() >= 7 ? 2 : 1;
+            // In a word of four, a changed letter makes another word ("chai", "chat"); a letter left out
+            // or two swapped is a slip.
+            if (typed.length() == 4 && word.length() == 4 && !swapped(typed, word)) return 0;
             // The whole word, or as much of it as has been typed so far.
             if (distance(typed, word, most) <= most) return 0.5;
             if (typed.length() >= 5 && word.length() > typed.length() && distance(typed, word.substring(0, typed.length()), 1) <= 1) {

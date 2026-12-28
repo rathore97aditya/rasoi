@@ -1547,6 +1547,7 @@ public class CoreTest {
         check(found(store, "panner").contains("Paneer bhurji;"), "a common slip");
         check(found(store, "sandwhich").contains("Paneer sandwich;"), "swapped letters");
         check(found(store, "psta").contains("pasta;"), "a letter left out");
+        check(!found(store, "chai").contains("chaat"), "a short word is not taken for another");
         check(found(store, "pan").contains("Paneer"), "as it is typed");
         check(found(store, "p").contains("Poha;"), "from the first letter");
         check(found(store, "rajma").startsWith("Rajma;"), "the name that is the word comes first");
