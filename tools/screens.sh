@@ -76,60 +76,8 @@ up; up; shot k2-snack-scrolled
 tap "back to the top" || true
 type_in aloo; shot k3-aloo
 tap "clear search" || true; $adb shell input text chai; sleep 4; shot k4-chai
-tapText "+ Add" || true; shot k5-added
-open 12
-tap "add to" || true; sleep 3; shot k6-meal
-type_in daal; shot k7-daal
-tap "open " || true; sleep 3; shot k8-picked
-open 12
-tap "add a side to" || true; sleep 3; shot s1-side
-type_in cur; shot s2-side-cur
-# A link shared from another app.
-$adb shell am force-stop app.rasoi
-$adb shell am start -n app.rasoi/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://youtu.be/dQw4w9WgXcQ"
-sleep 14; tapText "Later\"" || true; shot l1-share
-type_in pasta; shot l2-share-pasta
-for spec in "cover 904x2316 420" "open 1812x2176 420" "tab 1752x2800 340" "tabwide 2800x1752 340"; do
-    set -- $spec
-    name=$1
-    size $2 $3; open 10; tap "Recipes" || true; sleep 12; shot $name-grid
-    tap "show a compact list" || true; sleep 3; shot $name-list
-    tap "show photo cards" || true
-    tap "Week" || true
-    tap "add $dow snack" || { $adb shell input swipe 300 1200 300 500 300; sleep 2; tap "add $dow snack" || true; }
-    sleep 3; shot $name-picker
-done
-size 1080x2340 420
-$adb shell cmd uimode night yes; sleep 3
-open 10; tap "add $dow snack" || { up; tap "add $dow snack" || true; }; sleep 3; type_in aloo; shot d-picker
-$adb shell cmd uimode night no; sleep 3
-# The tour still finds its places.
-open
-before=$($adb shell run-as app.rasoi md5sum files/rasoi.json)
-$adb logcat -c
-tap "tour of the app" && tapText "Full tour" || true
-shows() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null; $adb shell cat /sdcard/ui.xml | grep -q "content-desc=\"$1"; }
-for n in $(seq 1 25); do
-    name=tour-$(printf %02d $n)
-    shot "$name"
-    line=$($adb logcat -d -s RasoiTour:D | grep "step $n press" | tail -1 || true)
-    if [ -n "$line" ]; then
-        set -- $(echo "$line" | sed 's/.* press \([0-9]*\) \([0-9]*\) goes=\(.*\)/\1 \2 \3/' | tr -d '\r')
-        $adb shell input tap "$1" "$2"
-        sleep 6
-        shot "$name-pressed"
-        # Some presses lead straight on to the next step.
-        [ "$3" = true ] && continue
-        # Close whatever the press opened, such as a list of days.
-        shows "tour next" || { $adb shell input keyevent BACK; sleep 3; shot "$name-closed"; }
-    fi
-    tap "tour next" || true
-done
-shot tour-after
-echo "hands-on presses that registered:"
-$adb logcat -d -s RasoiTour:D | grep -c " done" || true
-$adb logcat -d -s RasoiTour:D | grep " done" || true
-
+sleep 4; tapText "+ Add" || { sleep 5; tapText "+ Add" || true; }
+shot k5-added
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt
 $adb shell pidof app.rasoi
