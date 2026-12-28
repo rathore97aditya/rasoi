@@ -83,6 +83,7 @@ sleep 8
 shot p4-back
 $adb shell am start -n app.rasoi/.MainActivity; sleep 6
 tapText "CLOSE" || tapText "Close" || true
+tapText "NOT NOW" || tapText "Not now" || true
 tapText "Grocery" || tap "Grocery" || true
 tapText "Zepto prices" || tapText "ZEPTO PRICES" || true
 shot p5-address
