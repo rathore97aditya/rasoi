@@ -57,27 +57,10 @@ $adb shell settings put secure show_ime_with_hard_keyboard 1
 dow=$(date -u +%a)
 size 1080x2340 420
 open 45
-tap "Recipes" || true; sleep 15; shot r1-grid
-up; up; up; shot r2-scrolled
-tap "back to the top" || true; shot r3-top
-type_in panner; shot r4-panner
-tap "clear search" || true; $adb shell input text gobhi; sleep 4; shot r5-gobhi
-tap "clear search" || true; back
-tapText "Healthier" || true; shot r6-healthier
-tapText "Healthier" || true
-tap "show a compact list" || true; sleep 4; shot r7-list
-up; up; shot r8-list-scrolled
-tap "show photo cards" || true
-# Picking for a meal.
-open 12
 tap "add $dow snack" || { up; tap "add $dow snack" || true; }
-sleep 4; shot k1-snack
-up; up; shot k2-snack-scrolled
-tap "back to the top" || true
-type_in aloo; shot k3-aloo
-tap "clear search" || true; $adb shell input text chai; sleep 4; shot k4-chai
-sleep 4; tapText "+ Add" || { sleep 5; tapText "+ Add" || true; }
-shot k5-added
+sleep 4; type_in chai; shot k4-chai
+$adb shell input tap 540 674; sleep 6; shot k5-added
+open 12; shot k6-week
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
 cat screens/crashes.txt
 $adb shell pidof app.rasoi
