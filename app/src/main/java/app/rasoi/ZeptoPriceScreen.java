@@ -236,7 +236,15 @@ final class ZeptoPriceScreen {
                     throw e;
                 }
                 Map<String, List<ZeptoPrices.Offer>> out = new LinkedHashMap<String, List<ZeptoPrices.Offer>>();
-                for (String item : items) out.put(item, ZeptoPrices.search(mcp, item));
+                for (String item : items) {
+                    try {
+                        out.put(item, ZeptoPrices.search(mcp, item));
+                    } catch (IOException e) {
+                        // Show what was found before Zepto stopped answering.
+                        if (out.isEmpty()) throw e;
+                        break;
+                    }
+                }
                 return out;
             }
         }, new ZeptoScreen.Then<Map<String, List<ZeptoPrices.Offer>>>() {
