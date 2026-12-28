@@ -81,6 +81,8 @@ public class MainActivity extends Activity {
     ScrollView scroll;
     /** Where the screen scrolls, above the tabs; the Undo bar sits at its foot. */
     private FrameLayout middle;
+    /** Above the page and not scrolling with it: the Recipes tab's search. */
+    LinearLayout pinned;
     private View undoBar;
     private File file;
     SharedPreferences prefs;
@@ -564,6 +566,7 @@ public class MainActivity extends Activity {
         middle = new FrameLayout(this);
         middle.addView(scroll, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+        ui.topButton(middle, scroll);
         View plus = plusButton();
         if (plus != null) {
             FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -585,12 +588,17 @@ public class MainActivity extends Activity {
             p.setMargins(0, ui.dp(6), 0, ui.dp(6));
             nav.addView(navItem(i), p);
         }
+        pinned = ui.column();
+        pinned.setFocusableInTouchMode(true);
+        LinearLayout content = ui.column();
+        content.addView(pinned, Ui.match());
+        content.addView(middle, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         if (rail) {
             root.setOrientation(LinearLayout.HORIZONTAL);
             root.addView(nav, new LinearLayout.LayoutParams(ui.dp(88), LinearLayout.LayoutParams.MATCH_PARENT));
-            root.addView(middle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            root.addView(content, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
         } else {
-            root.addView(middle, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+            root.addView(content, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
             root.addView(nav, Ui.match());
         }
         if (undoBar != null) showUndo();
@@ -711,6 +719,8 @@ public class MainActivity extends Activity {
     private void fill() {
         onSyncStatus = null;
         LinearLayout page = ui.column();
+        pinned.removeAllViews();
+        pinned.setPadding(0, 0, 0, 0);
         // On a tablet the page keeps a comfortable width instead of running edge to edge.
         int across = getResources().getConfiguration().screenWidthDp - (rail() ? 88 : 0);
         int most = tab == 3 ? PANEL_DP : 1200;

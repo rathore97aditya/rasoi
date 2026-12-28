@@ -657,56 +657,127 @@ final class WeekScreen {
         }
     }
 
-    /** Everyday sides as one-tap chips, then picture cards of main courses, this meal's first. */
+    /**
+     * Search on top. Under it, everyday sides as one-tap chips and then every main course, this
+     * meal's first; or, once something is typed, whatever matches from the whole recipe book.
+     */
     void pickDish(final String date, final String meal, final String slot) {
-        final Sheet sheet = new Sheet(app, "Add to " + slot);
-        boolean snack = meal.equals(SNACK);
-        LinearLayout quick = ui.row();
-        if (!snack) {
-            quick(quick, sheet, "★ Suggest", new Runnable() {
-                public void run() { suggestOne(date, meal, slot, System.currentTimeMillis()); }
-            });
-            quick(quick, sheet, "Eating out", new Runnable() {
-                public void run() { add(date, meal, "", "Eating out or ordering in"); }
-            });
-        }
-        quick(quick, sheet, "Type it", new Runnable() {
-            public void run() { typeDish(date, meal, false); }
-        });
-        quick.setTag("t-quick");
-        sheet.body.addView(quick, Ui.match());
-
-        sideChips(sheet, date, meal);
+        final Picker picker = new Picker(app, "Add to " + slot);
+        final Sheet sheet = picker.sheet;
+        final boolean snack = meal.equals(SNACK);
         // Breakfast dishes are the light ones, so they lead the list of snacks.
         String like = snack ? "B" : meal;
-        List<Recipe> suited = new ArrayList<Recipe>(), others = new ArrayList<Recipe>();
-        List<Recipe> staples = new ArrayList<Recipe>();
+        final List<Recipe> suited = new ArrayList<Recipe>(), others = new ArrayList<Recipe>();
+        final List<Recipe> staples = new ArrayList<Recipe>(), sides = new ArrayList<Recipe>();
         for (Recipe r : app.store.recipes()) {
             if (!r.side) (r.meals.contains(like) ? suited : others).add(r);
             else if (!r.underSides()) staples.add(r);
+            else sides.add(r);
         }
-        sheet.body.addView(ui.heading(snack ? "Light dishes" : "Main course"));
-        if (!snack) chips(sheet, date, meal, staples);
-        dishes(sheet, date, meal, null, suited);
-        dishes(sheet, date, meal, "Other dishes", others);
-        sheet.show();
+        final Picker.Pick pick = picked(sheet, date, meal);
+        final Picker.About about = about();
+        picker.show(new Picker.Content() {
+            public List<LazyList.Block> browse() {
+                List<LazyList.Block> out = new ArrayList<LazyList.Block>();
+                LinearLayout quick = ui.row();
+                if (!snack) {
+                    quick(quick, sheet, "★ Suggest", new Runnable() {
+                        public void run() { suggestOne(date, meal, slot, System.currentTimeMillis()); }
+                    });
+                    quick(quick, sheet, "Eating out", new Runnable() {
+                        public void run() { add(date, meal, "", "Eating out or ordering in"); }
+                    });
+                }
+                quick(quick, sheet, "Type it", new Runnable() {
+                    public void run() { typeDish(date, meal, false); }
+                });
+                quick.setTag("t-quick");
+                out.add(Picker.just(quick));
+                LinearLayout extras = ui.column();
+                sideChips(extras, sheet, date, meal);
+                extras.addView(ui.heading(snack ? "Light dishes" : "Main course"));
+                if (!snack) chips(extras, sheet, date, meal, staples);
+                out.add(Picker.just(extras));
+                out.addAll(picker.rows(suited, about, pick));
+                if (!others.isEmpty()) out.add(picker.heading("Other dishes"));
+                out.addAll(picker.rows(others, about, pick));
+                return out;
+            }
+
+            public List<LazyList.Block> results(Finder finder) {
+                // Everything, so that nothing is out of reach; this meal's first among equals.
+                List<Recipe> all = new ArrayList<Recipe>(suited);
+                all.addAll(others);
+                all.addAll(staples);
+                all.addAll(sides);
+                return found(picker, finder, all, date, meal, false, pick, about);
+            }
+        });
+    }
+
+    /** The matches, with a way to add the typed words themselves. */
+    private List<LazyList.Block> found(final Picker picker, final Finder finder, List<Recipe> from,
+            final String date, final String meal, final boolean side, Picker.Pick pick, Picker.About about) {
+        List<LazyList.Block> out = new ArrayList<LazyList.Block>();
+        final String typed = finder.query.trim();
+        if (!typed.isEmpty()) {
+            out.add(picker.button("+ Add \"" + typed + "\" as typed", new View.OnClickListener() {
+                public void onClick(View v) {
+                    picker.sheet.dialog.dismiss();
+                    addTyped(date, meal, typed, side);
+                }
+            }));
+        }
+        List<Recipe> matching = finder.of(from);
+        if (matching.isEmpty()) out.add(picker.note("No dish matches."));
+        out.addAll(picker.rows(matching, about, pick));
+        return out;
+    }
+
+    private Picker.Pick picked(final Sheet sheet, final String date, final String meal) {
+        return new Picker.Pick() {
+            public void picked(Recipe r) {
+                sheet.dialog.dismiss();
+                add(date, meal, r.id, "");
+            }
+        };
+    }
+
+    private Picker.About about() {
+        return new Picker.About() {
+            public String of(Recipe r) { return Finder.about(app.store, r); }
+        };
     }
 
     private void pickSide(final String date, final String meal, String slot) {
-        final Sheet sheet = new Sheet(app, "Side for " + slot);
-        sideChips(sheet, date, meal);
-        LinearLayout quick = ui.row();
-        quick(quick, sheet, "Type a side", new Runnable() {
-            public void run() { typeDish(date, meal, true); }
+        final Picker picker = new Picker(app, "Side for " + slot);
+        final Sheet sheet = picker.sheet;
+        final List<Recipe> sides = new ArrayList<Recipe>();
+        for (Recipe r : app.store.recipes()) if (r.underSides()) sides.add(r);
+        picker.show(new Picker.Content() {
+            public List<LazyList.Block> browse() {
+                LinearLayout all = ui.column();
+                sideChips(all, sheet, date, meal);
+                LinearLayout quick = ui.row();
+                quick(quick, sheet, "Type a side", new Runnable() {
+                    public void run() { typeDish(date, meal, true); }
+                });
+                LinearLayout.LayoutParams p = Ui.match();
+                p.setMargins(0, ui.dp(10), 0, 0);
+                all.addView(quick, p);
+                List<LazyList.Block> out = new ArrayList<LazyList.Block>();
+                out.add(Picker.just(all));
+                return out;
+            }
+
+            public List<LazyList.Block> results(Finder finder) {
+                return found(picker, finder, sides, date, meal, true, picked(sheet, date, meal), about());
+            }
         });
-        LinearLayout.LayoutParams p = Ui.match();
-        p.setMargins(0, ui.dp(10), 0, 0);
-        sheet.body.addView(quick, p);
-        sheet.show();
     }
 
     /** The side dishes, the everyday ones first. */
-    private void sideChips(Sheet sheet, String date, String meal) {
+    private void sideChips(LinearLayout into, Sheet sheet, String date, String meal) {
         List<Recipe> sides = new ArrayList<Recipe>(), rest = new ArrayList<Recipe>();
         for (String name : Seed.QUICK_SIDES) {
             for (Recipe r : app.store.recipes()) if (r.underSides() && r.name.equalsIgnoreCase(name)) sides.add(r);
@@ -718,13 +789,14 @@ final class WeekScreen {
         }
         sides.addAll(rest);
         if (sides.isEmpty()) return;
-        sheet.body.addView(ui.heading(meal.equals(SNACK) ? "Quick" : "Sides"));
-        chips(sheet, date, meal, sides);
-        sheet.body.getChildAt(sheet.body.getChildCount() - 1).setTag("t-sides");
+        into.addView(ui.heading(meal.equals(SNACK) ? "Quick" : "Sides"));
+        chips(into, sheet, date, meal, sides);
+        into.getChildAt(into.getChildCount() - 1).setTag("t-sides");
     }
 
     /** One tap on a name adds it to the meal. */
-    private void chips(final Sheet sheet, final String date, final String meal, List<Recipe> list) {
+    private void chips(LinearLayout into, final Sheet sheet, final String date, final String meal,
+            List<Recipe> list) {
         if (list.isEmpty()) return;
         List<View> cells = new ArrayList<View>();
         for (final Recipe r : list) {
@@ -735,7 +807,7 @@ final class WeekScreen {
                 }
             }));
         }
-        sheet.body.addView(ui.grid(cells, app.sheetColumns(125)), Ui.match());
+        into.addView(ui.grid(cells, app.sheetColumns(125)), Ui.match());
     }
 
     private void quick(LinearLayout row, final Sheet sheet, String label, final Runnable go) {
@@ -747,35 +819,6 @@ final class WeekScreen {
                 go.run();
             }
         }), p);
-    }
-
-    private void dishes(final Sheet sheet, final String date, final String meal, String title, List<Recipe> list) {
-        if (list.isEmpty()) return;
-        if (title != null) sheet.body.addView(ui.heading(title));
-        List<View> cells = new ArrayList<View>();
-        for (final Recipe r : list) {
-            LinearLayout card = ui.column();
-            card.setBackground(ui.fill(Ui.CARD, 14));
-            card.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
-            card.addView(app.images.whole(r.name, 14),
-                    new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ui.dp(96)));
-            TextView name = ui.text(r.name, 13, Ui.TEXT);
-            name.setTypeface(Ui.MEDIUM);
-            name.setLines(2);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setPadding(ui.dp(2), ui.dp(4), 0, ui.dp(4));
-            card.addView(name);
-            View.OnClickListener pick = new View.OnClickListener() {
-                public void onClick(View v) {
-                    sheet.dialog.dismiss();
-                    add(date, meal, r.id, "");
-                }
-            };
-            card.addView(ui.addPill(pick), Ui.match());
-            card.setOnClickListener(pick);
-            cells.add(card);
-        }
-        sheet.body.addView(ui.grid(cells, app.sheetColumns(170)), Ui.match());
     }
 
     /** "ADD +" on a recipe: which day of this week and which meal. */
@@ -879,19 +922,19 @@ final class WeekScreen {
                 .setTitle(side ? "Which side?" : meal.equals(SNACK) ? "What is the snack?" : "What is the meal?")
                 .setView(input)
                 .setPositiveButton("Add", new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) { addTyped(date, meal, input, side); }
+                    public void onClick(DialogInterface d, int which) { addTyped(date, meal, input.getText().toString(), side); }
                 })
                 .setNegativeButton("Cancel", null);
         if (!side && !meal.equals(SNACK)) {
             ask.setNeutralButton("Add as side", new DialogInterface.OnClickListener() {
-                public void onClick(DialogInterface d, int which) { addTyped(date, meal, input, true); }
+                public void onClick(DialogInterface d, int which) { addTyped(date, meal, input.getText().toString(), true); }
             });
         }
         ask.show();
     }
 
-    private void addTyped(String date, String meal, EditText input, boolean side) {
-        String s = input.getText().toString().trim();
+    private void addTyped(String date, String meal, String words, boolean side) {
+        String s = words.trim();
         if (s.isEmpty()) return;
         PlanEntry p = new PlanEntry();
         p.date = date;

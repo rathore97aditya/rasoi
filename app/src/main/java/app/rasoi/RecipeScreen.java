@@ -13,7 +13,6 @@ import android.text.TextUtils;
 import android.util.Base64;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -31,22 +30,13 @@ import app.rasoi.core.Recipe;
 import app.rasoi.core.Tags;
 import app.rasoi.core.Videos;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /** The recipe book: list, read, add, edit, delete. */
 final class RecipeScreen {
     private final MainActivity app;
     private final Ui ui;
-    /** The dishes that match, how many of them have a card so far, and the rows they sit in. */
-    private final List<Recipe> matching = new ArrayList<Recipe>();
-    private int built, columns;
-    private LinearLayout rows;
-
     RecipeScreen(MainActivity app) {
         this.app = app;
         this.ui = app.ui;
@@ -66,166 +56,84 @@ final class RecipeScreen {
         edit(new Recipe());
     }
 
+    /** Search and filters stay put above the list; the list is photo cards, or one dish a line. */
     void draw(LinearLayout page) {
         final List<Recipe> all = app.store.recipes();
-        page.addView(ui.header("Recipes", ui.text(all.size() + " saved", 13, Ui.MUTED)), Ui.match());
+        // The tour points at the cards, so it always shows them.
+        final boolean compact = app.tour == null && app.prefs.getBoolean("recipeList", false);
 
-        final LinearLayout results = ui.column();
-        EditText search = ui.search("Search dishes or ingredients", app.recipeSearch);
-        LinearLayout.LayoutParams sp = Ui.match();
-        sp.setMargins(0, ui.dp(8), 0, ui.dp(8));
-        LinearLayout finding = ui.column();
-        finding.setTag("t-search");
-        finding.addView(search, sp);
-        page.addView(finding, Ui.match());
-        Ui.watch(search, new Ui.Text() {
-            public void changed(String s) {
-                app.recipeSearch = s;
-                list(results, all);
+        TextView swap = ui.medium(compact ? "▦" : "☰", 20, Ui.TEXT);
+        swap.setGravity(Gravity.CENTER);
+        swap.setBackground(ui.pressable(ui.fill(Ui.CARD, 24), 24));
+        swap.setContentDescription(compact ? "show photo cards" : "show a compact list");
+        swap.setFocusable(true);
+        swap.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                app.prefs.edit().putBoolean("recipeList", !compact).apply();
+                app.scroll.scrollTo(0, 0);
+                app.redraw();
             }
         });
 
-        LinearLayout chips = ui.row();
-        String[] meals = {"", "B", "L", "D"};
-        for (int i = 0; i < meals.length; i++) {
-            final String meal = meals[i];
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            p.setMargins(0, 0, ui.dp(8), 0);
-            chips.addView(ui.chip(i == 0 ? "All" : WeekScreen.MEAL_NAMES[i - 1], app.recipeMeal.equals(meal),
-                    new View.OnClickListener() {
-                        public void onClick(View v) {
-                            app.recipeMeal = meal;
-                            app.redraw();
-                        }
-                    }), p);
-        }
-        chips.setTag("t-chips");
-        finding.addView(chips, Ui.match());
-
-        LinearLayout tags = ui.row();
-        String[] labels = {"Healthier", "Easy", "Tasty"};
-        for (int i = 0; i < labels.length; i++) {
-            final int bit = 1 << i;
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            p.setMargins(0, ui.dp(8), ui.dp(8), 0);
-            tags.setGravity(Gravity.TOP); // centred, a chip with a top margin only is cut off below
-            tags.addView(ui.chip(labels[i], (app.recipeTags & bit) != 0, new View.OnClickListener() {
-                public void onClick(View v) {
-                    app.recipeTags ^= bit;
-                    app.redraw();
-                }
-            }), p);
-        }
-        finding.addView(tags, Ui.match());
-
-        LinearLayout.LayoutParams rp = Ui.match();
-        rp.setMargins(0, ui.dp(8), 0, 0);
-        page.addView(results, rp);
-        buildAsScrolled(results);
-        list(results, all);
+        final LinearLayout results = ui.column();
+        // A photo card is at least 190dp tall, a line about 68dp.
+        final LazyList list = new LazyList(app.scroll, results, ui.dp(compact ? 68 : 190));
+        final Finder[] finder = new Finder[1];
+        finder[0] = new Finder(app, "Search " + all.size() + " recipes", true, app.recipeSearch, app.recipeMeal,
+                app.recipeTags, swap, new Runnable() {
+                    public void run() {
+                        app.recipeSearch = finder[0].query;
+                        app.recipeMeal = finder[0].meal;
+                        app.recipeTags = finder[0].tags;
+                        app.scroll.scrollTo(0, 0);
+                        list.show(blocks(finder[0], all, compact));
+                    }
+                });
+        finder[0].view.setTag("t-search");
+        app.pinned.setPadding(page.getPaddingLeft(), ui.dp(8), page.getPaddingRight(), ui.dp(4));
+        app.pinned.addView(finder[0].view, Ui.match());
+        page.setPadding(page.getPaddingLeft(), 0, page.getPaddingRight(), page.getPaddingBottom());
+        page.addView(results, Ui.match());
+        list.show(blocks(finder[0], all, compact));
     }
 
-    private void list(LinearLayout results, List<Recipe> all) {
-        results.removeAllViews();
-        matching.clear();
-        built = 0;
-        String wanted = app.recipeSearch.trim().toLowerCase(Locale.US);
-        final Map<Recipe, Double> best = new HashMap<Recipe, Double>();
-        for (Recipe r : all) {
-            if (!app.recipeMeal.isEmpty() && !r.meals.contains(app.recipeMeal)) continue;
-            if (!wanted.isEmpty()) {
-                StringBuilder words = new StringBuilder(r.name);
-                for (Ingredient i : r.ingredients) words.append(' ').append(i.name);
-                if (!words.toString().toLowerCase(Locale.US).contains(wanted)
-                        && !Tags.words(app.store, r).contains(wanted)) continue;
-            }
-            if (app.recipeTags != 0) {
-                double total = 0;
-                if ((app.recipeTags & 1) != 0) {
-                    int health = Tags.health(r);
-                    if (health < Tags.GOOD) continue;
-                    total += health;
-                }
-                if ((app.recipeTags & 2) != 0) {
-                    int ease = Tags.ease(app.store, r).score;
-                    if (ease < Tags.GOOD) continue;
-                    total += ease;
-                }
-                if ((app.recipeTags & 4) != 0) {
-                    double taste = Tags.taste(app.store, r);
-                    if (taste < Tags.GOOD) continue;
-                    total += taste;
-                }
-                best.put(r, total);
-            }
-            matching.add(r);
-        }
-        // With a tag chosen, the strongest come first.
-        if (app.recipeTags != 0) {
-            Collections.sort(matching, new Comparator<Recipe>() {
-                public int compare(Recipe a, Recipe b) {
-                    return Double.compare(best.get(b), best.get(a));
+    private List<LazyList.Block> blocks(Finder finder, List<Recipe> all, boolean compact) {
+        final List<Recipe> matching = finder.of(all);
+        List<LazyList.Block> out = new ArrayList<LazyList.Block>();
+        if (finder.on()) {
+            out.add(new LazyList.Block() {
+                public View make() {
+                    TextView count = ui.text(matching.isEmpty() ? "No dish matches." : matching.size() == 1
+                            ? "1 dish" : matching.size() + " dishes", matching.isEmpty() ? 15 : 12, Ui.MUTED);
+                    count.setPadding(ui.dp(4), ui.dp(matching.isEmpty() ? 32 : 4), 0, 0);
+                    return count;
                 }
             });
         }
-        if (matching.isEmpty()) {
-            TextView none = ui.text("No dish matches.", 15, Ui.MUTED);
-            none.setGravity(Gravity.CENTER);
-            none.setPadding(0, ui.dp(40), 0, 0);
-            results.addView(none, Ui.match());
-            return;
+        final int columns = compact ? (app.columns(330) >= 2 && app.wide() ? app.columns(330) : 1)
+                : app.columns(170);
+        for (int from = 0; from < matching.size(); from += columns) {
+            final List<Recipe> line = matching.subList(from, Math.min(from + columns, matching.size()));
+            final boolean list = compact;
+            out.add(new LazyList.Block() {
+                public View make() {
+                    List<View> cells = new ArrayList<View>();
+                    for (final Recipe r : line) cells.add(list ? row(r) : card(r));
+                    // Each line is a grid of its own, so that a short last one keeps the cell width.
+                    // A phone's list has one column, which columns() would not give.
+                    return ui.grid(cells, columns);
+                }
+            });
         }
-        columns = app.columns(170);
-        rows = ui.column();
-        results.addView(rows, Ui.match());
-        // Only the cards that can be seen are made now. A card is at least 190dp tall, so this
-        // also reaches the place the list was scrolled to, which a redraw goes back to.
-        int screen = app.getResources().getDisplayMetrics().heightPixels;
-        addRows((app.scroll.getScrollY() + screen) / ui.dp(190) + 1);
+        return out;
     }
 
-    private void addRows(int count) {
-        for (int i = 0; i < count && built < matching.size(); i++) {
-            List<View> cells = new ArrayList<View>();
-            while (cells.size() < columns && built < matching.size()) cells.add(card(matching.get(built++)));
-            // Each row is a grid of its own, so that a short last row keeps the card width.
-            rows.addView(ui.grid(cells, columns), Ui.match());
-        }
-    }
-
-    /** Makes the next cards whenever less than a screen of them is left below. */
-    private void buildAsScrolled(final LinearLayout results) {
-        final Runnable more = new Runnable() {
-            public void run() {
-                View page = app.scroll.getChildAt(0);
-                if (page == null || !results.isAttachedToWindow() || built >= matching.size()) return;
-                if (page.getHeight() - app.scroll.getScrollY() < 2 * app.scroll.getHeight()) addRows(2);
-            }
-        };
-        final ViewTreeObserver.OnScrollChangedListener scrolled = new ViewTreeObserver.OnScrollChangedListener() {
-            public void onScrollChanged() {
-                // Not while the screen is being drawn: rows are added right after.
-                results.removeCallbacks(more);
-                results.post(more);
-            }
-        };
-        results.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-            public void onViewAttachedToWindow(View v) {
-                app.scroll.getViewTreeObserver().addOnScrollChangedListener(scrolled);
-            }
-
-            public void onViewDetachedFromWindow(View v) {
-                app.scroll.getViewTreeObserver().removeOnScrollChangedListener(scrolled);
-            }
-        });
-        // Also after each change of height: a tall screen may still have room, with nothing to scroll.
-        results.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
-            public void onLayoutChange(View v, int left, int top, int right, int bottom,
-                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
-                if (bottom - top != oldBottom - oldTop) results.post(more);
-            }
+    /** One dish a line: a tap opens it, the "+" puts it on the week. */
+    private View row(final Recipe r) {
+        return Finder.row(app, r, Finder.about(app.store, r), "+", new View.OnClickListener() {
+            public void onClick(View v) { view(r.id); }
+        }, new View.OnClickListener() {
+            public void onClick(View v) { new WeekScreen(app).plan(r); }
         });
     }
 
@@ -847,25 +755,22 @@ final class RecipeScreen {
         final boolean instagram = !Videos.reel(link).isEmpty();
         final boolean pinterest = !Videos.pin(link).isEmpty();
         final String what = instagram ? "reel" : pinterest ? "pin" : "video";
-        final List<Recipe> recipes = app.store.recipes();
-        String[] names = new String[recipes.size() + 1];
-        names[0] = "＋ New recipe with this " + what;
-        for (int i = 0; i < recipes.size(); i++) {
-            Recipe r = recipes.get(i);
-            names[i + 1] = r.name + ((instagram ? r.reel : pinterest ? r.pin : r.video).isEmpty() ? "" : "  ▶");
-        }
-        new AlertDialog.Builder(app).setTitle("Save this " + what + " to")
-                .setItems(names, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        if (which == 0) {
-                            Recipe fresh = new Recipe();
-                            if (instagram) fresh.reel = link;
-                            else if (pinterest) fresh.pin = link;
-                            else fresh.video = link;
-                            edit(fresh);
-                            return;
-                        }
-                        final Recipe r = recipes.get(which - 1);
+        Picker.choose(app, "Save this " + what + " to", app.store.recipes(), "＋ New recipe with this " + what,
+                new Runnable() {
+                    public void run() {
+                        Recipe fresh = new Recipe();
+                        if (instagram) fresh.reel = link;
+                        else if (pinterest) fresh.pin = link;
+                        else fresh.video = link;
+                        edit(fresh);
+                    }
+                }, new Picker.About() {
+                    public String of(Recipe r) {
+                        return (instagram ? r.reel : pinterest ? r.pin : r.video).isEmpty()
+                                ? Finder.about(app.store, r) : "▶ Has a " + what + " already";
+                    }
+                }, new Picker.Pick() {
+                    public void picked(final Recipe r) {
                         final Runnable save = new Runnable() {
                             public void run() {
                                 saveLinks(r.id, instagram || pinterest ? null : link, instagram ? link : null,
@@ -876,8 +781,7 @@ final class RecipeScreen {
                         if (old.isEmpty() || old.equals(link)) save.run();
                         else app.confirm("Replace the " + what + " saved for " + r.name + "?", "Replace", save);
                     }
-                })
-                .setNegativeButton("Cancel", null).show();
+                });
     }
 
     /** The pin's picture first, like a video's, then Pinterest. */
@@ -1024,18 +928,13 @@ final class RecipeScreen {
             (app.store.cover(r.id).isEmpty() ? reels : covered).add(r);
         }
         reels.addAll(covered); // the ones still without a cover come first
-        String[] names = new String[reels.size()];
-        for (int i = 0; i < names.length; i++) {
-            Recipe r = reels.get(i);
-            names[i] = r.name + (app.store.cover(r.id).isEmpty() ? "" : "  (replace cover)");
-        }
-        new AlertDialog.Builder(app).setTitle("Cover for which reel?")
-                .setItems(names, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        app.saveCover(picture, reels.get(which).id);
-                    }
-                })
-                .setNegativeButton("Cancel", null).show();
+        Picker.choose(app, "Cover for which reel?", reels, null, null, new Picker.About() {
+            public String of(Recipe r) {
+                return app.store.cover(r.id).isEmpty() ? "No cover yet" : "Replaces its cover";
+            }
+        }, new Picker.Pick() {
+            public void picked(Recipe r) { app.saveCover(picture, r.id); }
+        });
     }
 
 

@@ -1528,7 +1528,35 @@ public class CoreTest {
         check(Targets.planned(store, today, "person:2").dishes == 1, "eating it");
     }
 
+    private static String found(Store store, String query) {
+        StringBuilder out = new StringBuilder();
+        for (Recipe r : Find.search(store.recipes(), query, null)) out.append(r.name).append(';');
+        return out.toString();
+    }
+
+    static void find() throws Exception {
+        Store store = new Store();
+        Seed.apply(store);
+        MoreRecipes.add(store);
+        check(Find.search(store.recipes(), "  ", null).size() == store.recipes().size(), "nothing typed, all");
+        check(found(store, "gobhi").startsWith("Aloo gobi;"), "Hindi spelt differently");
+        check(found(store, "cauliflower").startsWith("Aloo gobi;"), "English for gobi");
+        check(found(store, "alu").equals(found(store, "aloo")), "one word, two spellings");
+        check(found(store, "chhole").contains("Chole;") && found(store, "dahi").contains("Curd;"), "other names");
+        check(found(store, "lady finger").equals("Bhindi;"), "two words for one thing");
+        check(found(store, "panner").contains("Paneer bhurji;"), "a common slip");
+        check(found(store, "sandwhich").contains("Paneer sandwich;"), "swapped letters");
+        check(found(store, "psta").contains("pasta;"), "a letter left out");
+        check(found(store, "pan").contains("Paneer"), "as it is typed");
+        check(found(store, "p").contains("Poha;"), "from the first letter");
+        check(found(store, "rajma").startsWith("Rajma;"), "the name that is the word comes first");
+        check(found(store, "paneer butter").startsWith("Paneer butter masala;"), "every word");
+        check(found(store, "masoor").contains("Kali masoor dal;"), "by ingredient");
+        check(found(store, "xylophone").isEmpty(), "nothing");
+    }
+
     public static void main(String[] args) throws Exception {
+        find();
         targets();
         atHome();
         household();

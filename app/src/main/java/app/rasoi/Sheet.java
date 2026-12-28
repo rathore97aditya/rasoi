@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,6 +22,10 @@ final class Sheet {
     final LinearLayout body;
     final LinearLayout footer;
     final ScrollView scroll;
+    /** Stays put under the title, above what scrolls. */
+    final LinearLayout top;
+    private final LinearLayout root;
+    private boolean roomy;
 
     Sheet(MainActivity app, String title) {
         this.app = app;
@@ -28,7 +33,7 @@ final class Sheet {
         dialog = new Dialog(app);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
-        LinearLayout root = ui.column();
+        root = ui.column();
         GradientDrawable back = ui.fill(Ui.BACKGROUND, 0);
         float r = ui.dp(22);
         back.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
@@ -49,19 +54,44 @@ final class Sheet {
         });
         head.addView(close);
         root.addView(head, Ui.match());
+        top = ui.column();
+        // Takes the first focus, so a search box in here does not start with a cursor in it.
+        top.setFocusableInTouchMode(true);
+        root.addView(top, Ui.match());
 
         scroll = new ScrollView(app);
         body = ui.column();
         body.setPadding(ui.dp(10), 0, ui.dp(10), ui.dp(12));
         body.setFocusableInTouchMode(true);
         scroll.addView(body);
-        root.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout over = new FrameLayout(app);
+        over.addView(scroll);
+        ui.topButton(over, scroll);
+        root.addView(over, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         footer = ui.column();
         footer.setPadding(ui.dp(14), ui.dp(6), ui.dp(14), ui.dp(10));
         root.addView(footer, Ui.match());
 
         dialog.setContentView(root);
+    }
+
+    /**
+     * Nearly the whole screen, and sized to what the keyboard leaves of it, for panels with a search
+     * box: the results stay in view while typing.
+     */
+    void roomy() {
+        roomy = true;
+        ((ViewGroup) root.getParent()).removeView(root);
+        LinearLayout outer = app.ui.column();
+        View above = new View(app);
+        above.setContentDescription("close");
+        above.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { dialog.dismiss(); }
+        });
+        outer.addView(above, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, app.ui.dp(28)));
+        outer.addView(root, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        dialog.setContentView(outer);
     }
 
     void show() {
@@ -73,7 +103,7 @@ final class Sheet {
         DisplayMetrics screen = dialog.getContext().getResources().getDisplayMetrics();
         int most = app.ui.dp(MainActivity.PANEL_DP);
         w.setLayout(screen.widthPixels > most ? most : ViewGroup.LayoutParams.MATCH_PARENT,
-                (int) (screen.heightPixels * 0.88));
+                roomy ? ViewGroup.LayoutParams.MATCH_PARENT : (int) (screen.heightPixels * 0.88));
         w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
     }

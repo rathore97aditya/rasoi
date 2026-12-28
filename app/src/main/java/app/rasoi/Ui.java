@@ -202,6 +202,35 @@ final class Ui {
         return t;
     }
 
+    /** "↑ Top", which shows once a list has been scrolled well down. */
+    void topButton(android.widget.FrameLayout over, final android.widget.ScrollView scroll) {
+        final TextView up = medium("↑ Top", 13, ON_TINT);
+        up.setGravity(Gravity.CENTER);
+        up.setMinHeight(dp(40));
+        up.setPadding(dp(16), dp(6), dp(16), dp(6));
+        up.setBackground(pressable(fill(TINT, 20), 20));
+        up.setElevation(dp(5));
+        up.setContentDescription("back to the top");
+        up.setVisibility(View.GONE);
+        up.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                scroll.fling(0);
+                scroll.scrollTo(0, 0);
+            }
+        });
+        android.widget.FrameLayout.LayoutParams p = new android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        p.setMargins(dp(16), 0, 0, dp(16));
+        over.addView(up, p);
+        scroll.getViewTreeObserver().addOnScrollChangedListener(
+                new android.view.ViewTreeObserver.OnScrollChangedListener() {
+                    public void onScrollChanged() {
+                        up.setVisibility(scroll.getScrollY() > scroll.getHeight() ? View.VISIBLE : View.GONE);
+                    }
+                });
+    }
+
     /** A rounded search box. */
     EditText search(String hint, String value) {
         EditText e = input(hint, value);
