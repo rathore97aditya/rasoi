@@ -58,7 +58,7 @@ dow=$(date -u +%a)
 size 1080x2340 420
 open 45
 tap "add $dow snack" || { up; tap "add $dow snack" || true; }
-sleep 4; type_in chai; shot k4-chai
+sleep 4; $adb shell input tap 540 426; sleep 4; $adb shell input text chai; sleep 8; shot k4-chai
 $adb shell input tap 540 674; sleep 6; shot k5-added
 open 12; shot k6-week
 $adb logcat -d -s AndroidRuntime:E > screens/crashes.txt || true
