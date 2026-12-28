@@ -28,7 +28,7 @@ public final class ZeptoOrder {
     public static final class Address {
         public final String id, label, text;
 
-        Address(String id, String label, String text) {
+        public Address(String id, String label, String text) {
             this.id = id;
             this.label = label;
             this.text = text;
@@ -170,7 +170,8 @@ public final class ZeptoOrder {
             JSONObject x = (JSONObject) o;
             String id = first(x, "addressId", "id");
             String label = first(x, "label", "addressLabel", "tag", "addressType", "name");
-            String text = first(x, "formattedAddress", "fullAddress", "addressString", "address", "shortAddress");
+            String text = first(x, "formattedAddress", "fullAddress", "addressString", "addressLine", "address",
+                    "shortAddress");
             if (!id.isEmpty() && (!text.isEmpty() || !label.isEmpty())) {
                 out.add(new Address(id, label.isEmpty() ? "Address" : label, text));
                 return;

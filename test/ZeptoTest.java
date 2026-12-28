@@ -102,7 +102,56 @@ public class ZeptoTest {
         check(stopped, "a cart that differs stops the order");
     }
 
+    /** A search answer laid out as Zepto's is (prices in paise); every product is made up. */
+    static void prices() throws Exception {
+        String answer = "{\"products\":["
+                + product("Dairy Chocolate Milkshake", "200 ml", 3500, 9, false)
+                + "," + product("Made Up Toned Milk", "1 pack (500 ml)", 2900, 9, false)
+                + "," + product("Made Up Toned Milk", "1 L", 5600, 9, false)
+                + "," + product("Gone Milk", "1 L", 100, 0, false)
+                + "," + product("Paid For Full Cream Milk", "500 ml", 2000, 9, true)
+                + "],\"query\":\"milk\"}";
+        List<ZeptoPrices.Offer> offers = ZeptoPrices.offers(new JSONObject(answer));
+        check(offers.size() == 4 && offers.get(1).price == 29, "paise to rupees, gone ones left out");
+        ZeptoPrices.Quote q = ZeptoPrices.pick("milk", 1000, "ml", offers, "");
+        check(q.offer.pack.equals("1 L") && q.packs == 1 && q.cost() == 56, "cheapest size of the first match");
+        q = ZeptoPrices.pick("milk", 400, "ml", offers, "");
+        check(q.offer.pack.equals("1 pack (500 ml)") && q.cost() == 29, q.offer.pack);
+        check(ZeptoPrices.fitting("milk", offers).get(2).ad, "advertisements last");
+        q = ZeptoPrices.pick("milk", 1000, "ml", offers, "Paid For Full Cream Milk|500 ml");
+        check(q.packs == 2 && q.cost() == 40, "the person's own choice, in enough packs");
+        check(ZeptoPrices.pick("paneer", 200, "g", offers, "") == null, "nothing that is paneer");
+
+        check(ZeptoPrices.matches("onion", "Fresh Onion") && !ZeptoPrices.matches("onion", "Onion Powder")
+                && !ZeptoPrices.matches("onion", "Spring Onion"), "onion");
+        check(ZeptoPrices.matches("curd", "Made Up Dahi Pouch") && ZeptoPrices.matches("okra", "Lady Finger")
+                && !ZeptoPrices.matches("milk", "Coconut Milk") && ZeptoPrices.matches("peanuts", "Raw Peanuts")
+                && ZeptoPrices.matches("chickpeas", "Kabuli Chana")
+                && !ZeptoPrices.matches("butter", "Peanut Butter") && !ZeptoPrices.matches("potato", "Potato Chips")
+                && ZeptoPrices.matches("potato chips", "Salted Potato Chips"), "other names and other things");
+
+        check(one("onion", 1500, "g", "1 kg") == 2, "weight");
+        check(one("onion", 3, "", "500 g") == 1, "three onions from half a kilo");
+        check(one("eggs", 12, "", "6 pcs") == 2, "pieces");
+        check(one("coriander", 2, "bunch", "100 g") == 2, "bunches by weight");
+        check(one("cauliflower", 1, "", "1 pc (400 g - 600 g)") == 1, "one of it");
+        check(one("lemon", 4, "", "1 pack (4 pcs)") == 1, "pieces inside a pack");
+        check(one("milk", 1000, "ml", "2 x 500 ml") == 1, "a twin pack");
+        check(one("tortilla", 8, "", "250 g") == -1, "not guessed");
+        check(one("salt", 0, "", "1 kg") == 1, "no amount is one pack");
+    }
+
+    static String product(String name, String pack, int paise, int left, boolean ad) {
+        return "{\"name\":\"" + name + "\",\"packSize\":\"" + pack + "\",\"price\":" + paise
+                + ",\"availableQuantity\":" + left + ",\"isAd\":" + ad + "}";
+    }
+
+    static int one(String item, double need, String unit, String pack) {
+        return ZeptoPrices.packs(item, need, unit, pack);
+    }
+
     public static void main(String[] args) throws Exception {
+        prices();
         ShopAuth auth = new ShopAuth(SERVER);
         JSONObject meta = auth.discover();
         check("tools:read".equals(meta.getString("rasoi_scope")), "scope from the server");
