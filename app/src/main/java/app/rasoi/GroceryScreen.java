@@ -150,6 +150,19 @@ final class GroceryScreen {
             }
         }
 
+        // The same in base units, for Zepto's prices.
+        final java.util.Map<String, ZeptoPriceScreen.Need> needs =
+                new java.util.LinkedHashMap<String, ZeptoPriceScreen.Need>();
+        for (GroceryPlanner.Line line : lines) {
+            needs.put(line.name, new ZeptoPriceScreen.Need(line.buy, line.buyUnit));
+        }
+        for (Item x : extras) {
+            Ingredient i = x.ingredient;
+            needs.put(i.name, new ZeptoPriceScreen.Need(Units.toBase(i.qty, i.unit), Units.base(i.unit)));
+        }
+        ZeptoPriceScreen zepto = new ZeptoPriceScreen(app);
+        page.addView(zepto.header(needs));
+
         // In the order shown, for the shopping walk's Next button.
         final List<String> order = new ArrayList<String>();
         for (String category : GroceryPlanner.CATEGORIES) {
@@ -170,7 +183,7 @@ final class GroceryScreen {
                     public void run() throws org.json.JSONException {
                         Basket.tick(app.store, app.week, line);
                     }
-                }, null));
+                }, null, zepto.under(line.name, needs.get(line.name))));
             }
             for (final Item x : extras) {
                 if (!GroceryPlanner.category(x.ingredient.name).equals(category)) continue;
@@ -178,7 +191,7 @@ final class GroceryScreen {
                     public void run() throws org.json.JSONException {
                         Basket.tickExtra(app.store, x);
                     }
-                }, amountStepper(x)));
+                }, amountStepper(x), zepto.under(x.ingredient.name, needs.get(x.ingredient.name))));
             }
             int rows = card.getChildCount() - 1; // the label is not a row
             if (rows == 0) continue;
@@ -279,7 +292,8 @@ final class GroceryScreen {
     }
 
     /** Picture, name, amount, and a circle to tick once it is bought. */
-    private View line(final List<String> order, final String name, String amount, String note, final Tick tick, View stepper) {
+    private View line(final List<String> order, final String name, String amount, String note, final Tick tick, View stepper,
+            View price) {
         LinearLayout row = ui.row();
         row.setMinimumHeight(ui.dp(52));
         row.addView(app.images.tile(name, 10), new LinearLayout.LayoutParams(ui.dp(38), ui.dp(38)));
@@ -303,6 +317,7 @@ final class GroceryScreen {
         } else if (!note.isEmpty()) {
             words.addView(ui.text(note, 11, Ui.MUTED));
         }
+        if (price != null) words.addView(price);
         words.setBackground(ui.pressable(ui.fill(Ui.CARD, 12), 12));
         words.setContentDescription("search shops for " + name);
         words.setFocusable(true);
