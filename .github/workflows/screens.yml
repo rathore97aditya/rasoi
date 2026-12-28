@@ -30,7 +30,7 @@ jobs:
         run: |
           keytool -genkeypair -keystore app/debug.keystore -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Screens"
-          gradle --no-daemon :app:assembleDebug -Pabi=x86_64
+          gradle --no-daemon :app:assembleDebug -Pabi=x86_64 -PupdateRepo=rathore97aditya/rasoi
       - name: Make sample data
         run: |
           curl -sSfL --retry 5 --retry-delay 15 -o /tmp/json.jar \
