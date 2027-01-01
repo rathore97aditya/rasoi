@@ -56,7 +56,7 @@ shot() { $adb exec-out screencap -p > "screens/$1.png"; }
 dump() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null; $adb shell cat /sdcard/ui.xml | tr '>' '\n'; }
 # Scrolls until the thing with this spoken label or text is on screen, then taps it.
 tap() {
-    for try in 1 2 3 4 5 6; do
+    for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
         set -- "$1" $(dump | grep -m1 -E "(content-desc|text)=\"$1" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*')
         if [ $# -eq 5 ]; then
             y=$((($3 + $5) / 2))
@@ -103,6 +103,7 @@ tap "got " || true
 shot 7-two-ticked
 for i in 1 2 3 4 5 6 7 8; do down; done
 shot 8-grocery-end
+shot 9-got
 tap "undo " || true
 shot 9-undone
 start

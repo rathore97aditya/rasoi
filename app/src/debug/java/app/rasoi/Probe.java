@@ -7,10 +7,6 @@ import android.util.Log;
 import app.rasoi.core.Dates;
 import app.rasoi.core.Store;
 import app.rasoi.core.Wrist;
-import app.rasoi.core.WristView;
-import com.google.android.gms.tasks.Tasks;
-import com.google.android.gms.wearable.PutDataMapRequest;
-import com.google.android.gms.wearable.Wearable;
 import java.io.File;
 import org.json.JSONObject;
 
@@ -33,12 +29,15 @@ public class Probe extends BroadcastReceiver {
                     else tap.put("key", first.getString("key"));
                     Log.i("RasoiTest", "ticking " + first.getString("name") + ", to buy " + state.getJSONArray("buy").length()
                             + ", summary " + state.toString().length() + " chars");
-                    PutDataMapRequest r = PutDataMapRequest.create(WristView.ACTION + "/probe");
-                    r.getDataMap().putString("json", tap.toString());
-                    r.getDataMap().putLong("at", System.currentTimeMillis());
-                    Tasks.await(Wearable.getDataClient(c).putDataItem(r.asPutDataRequest().setUrgent()));
-                    Log.i("RasoiTest", "tap left");
-                    Thread.sleep(8000);
+                    // The emulator has no watch link, so hand the tap to the same code the link uses.
+                    final JSONObject the = tap;
+                    boolean ok = MainActivity.outside(c, new MainActivity.Change() {
+                        public boolean to(Store data) throws Exception {
+                            return Wrist.apply(data, the);
+                        }
+                    });
+                    Log.i("RasoiTest", "applied " + ok);
+                    Thread.sleep(3000);
                     store = new Store();
                     store.load(Files.read(new File(c.getFilesDir(), "rasoi.json")));
                     Log.i("RasoiTest", "after, to buy " + Wrist.snapshot(store, Dates.today(), 9).getJSONArray("buy").length()
