@@ -2,6 +2,7 @@ package app.rasoi;
 
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.graphics.drawable.GradientDrawable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
@@ -98,7 +99,10 @@ final class MealNotes {
         int across = app.getResources().getDisplayMetrics().widthPixels;
         final PopupWindow bubble = new PopupWindow(scroll, Math.min(ui.dp(300), across - ui.dp(32)),
                 WindowManager.LayoutParams.WRAP_CONTENT, true);
-        bubble.setBackgroundDrawable(ui.fill(Ui.CARD, 18));
+        GradientDrawable edge = ui.fill(Ui.CARD, 18);
+        // So that it stands out from the card behind it, in the dark too.
+        edge.setStroke(ui.dp(1), Ui.OUTLINE);
+        bubble.setBackgroundDrawable(edge);
         bubble.setElevation(ui.dp(10));
         bubble.setOutsideTouchable(true);
 
