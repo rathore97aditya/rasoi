@@ -1593,6 +1593,7 @@ public class CoreTest {
         hunger();
         demo();
         wrist();
+        watchUpdates();
         basket();
         nextMeal();
         removingAndSnacks();
@@ -1810,5 +1811,23 @@ public class CoreTest {
         check(Cooking.isCooked(store, dal.getString("id")), "the phone has it as cooked");
         check(Wrist.apply(store, cook.put("do", "uncook")), "and it can be undone");
         check(!Wrist.apply(store, new org.json.JSONObject().put("do", "nonsense")), "unknown asks are ignored");
+    }
+
+    static void watchUpdates() throws Exception {
+        String repo = "me/app";
+        String json = "{\"versionCode\":9,\"versionName\":\"1.9\",\"apkUrl\":\"https://github.com/me/app/releases/download/v1/a.apk\","
+                + "\"sha256\":\"aa\",\"watchCode\":7,\"watchName\":\"1.7\",\"watchSha256\":\"bb\","
+                + "\"watchUrl\":\"https://github.com/me/app/releases/download/v1/w.apk\"}";
+        Update w = Update.watch(repo, json);
+        check(w.versionCode == 7 && w.apkUrl.endsWith("w.apk") && w.sha256.equals("bb"), "the watch's own entry");
+        check(w.newerThan(6) && !w.newerThan(7), "offered only when the watch app itself moved on");
+        check(Update.parse(repo, json).versionCode == 9, "the phone reads the file as before");
+        check(Update.watch(repo, "{\"versionCode\":9}") == null, "older releases offer the watch nothing");
+        try {
+            Update.watch(repo, json.replace("me/app/releases/download/v1/w", "else/app/releases/download/v1/w"));
+            check(false, "someone else's file");
+        } catch (java.io.IOException expected) {
+            check(true, "refused");
+        }
     }
 }
