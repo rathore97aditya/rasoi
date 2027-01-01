@@ -44,6 +44,21 @@ public final class Update {
         return new Update(o.getInt("versionCode"), o.getString("versionName"), url, o.getString("sha256"), o.optString("notes"));
     }
 
+    /**
+     * The watch app's entry in the same file, or null for a release without one. Its number is
+     * that of the last release that changed the watch app, so phone-only releases do not ask the
+     * watch to download anything.
+     */
+    public static Update watch(String repo, String json) throws JSONException, IOException {
+        JSONObject o = new JSONObject(json);
+        if (!o.has("watchCode")) return null;
+        String url = o.getString("watchUrl");
+        if (!url.startsWith("https://github.com/" + repo + "/releases/download/") || url.contains("..")) {
+            throw new IOException("Update points somewhere unexpected");
+        }
+        return new Update(o.getInt("watchCode"), o.getString("watchName"), url, o.getString("watchSha256"), "");
+    }
+
     public boolean newerThan(int installed) {
         return versionCode > installed;
     }

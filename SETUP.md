@@ -41,5 +41,6 @@ There is no background sync, so open the app to pick up the other person's chang
 The watch app (`wear/`) is a window onto the phone app: it shows the meals and the shopping list
 the phone sends it, and passes ticks back. It needs the updated phone app on the paired phone.
 Get `rasoi-watch.apk` from the latest release on the phone, turn on wireless debugging on the
-watch, and install the file with an app such as Wear Installer 2. It does not update itself;
-install a newer `rasoi-watch.apk` the same way when there is one.
+watch, and install the file with an app such as Wear Installer 2. After that it updates itself:
+its first page offers a newer version when the watch app has changed, and the first time the watch
+asks you to allow Rasoi under "Install unknown apps".
