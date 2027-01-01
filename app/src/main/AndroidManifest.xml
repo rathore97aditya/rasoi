@@ -120,6 +120,25 @@
             android:name="app.rasoi.SignInService"
             android:exported="false"
             android:foregroundServiceType="shortService" />
+        <!-- The watch app asks for the latest meals, or passes on a tick. -->
+        <service
+            android:name="app.rasoi.WatchService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/rasoi/do"
+                    android:scheme="wear" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/rasoi/refresh"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
         <receiver
             android:name="app.rasoi.SoakReceiver"
             android:exported="false">

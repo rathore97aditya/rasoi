@@ -10,6 +10,7 @@ import android.content.res.Configuration;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -41,6 +42,8 @@ import java.io.StringWriter;
 import java.util.Calendar;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The only Activity. It owns the data, the navigation and the sync; each tab is drawn
@@ -138,6 +141,7 @@ public class MainActivity extends Activity {
         }
         file = new File(getFilesDir(), "rasoi.json");
         loadData();
+        open = this;
         refocus();
         // Late on a Sunday the next meal is in the week after.
         if (state == null) week = Dates.weekStart(focusDate);
@@ -215,6 +219,8 @@ public class MainActivity extends Activity {
         if (tour == null) reopen();
         sync(false);
         updater.resume();
+        WatchLink.catchUp(this);
+        WatchLink.push(this);
         // Also picks up what was switched on in Health Connect while away.
         TargetsScreen.refresh(this, false);
         Reminders.schedule(this);
@@ -258,6 +264,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (tour != null) tour.dismiss();
+        if (open == this) open = null;
         updater.close();
         super.onDestroy();
     }
@@ -456,6 +463,7 @@ public class MainActivity extends Activity {
             }
             if (!tmp.renameTo(file)) throw new IOException("rename failed");
             Widget.refresh(this);
+            WatchLink.push(this);
         } catch (Exception e) {
             Log.e("Rasoi", "Could not save", e);
             toast("Could not save: " + e.getMessage());
@@ -473,6 +481,69 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(delayedSync);
         handler.postDelayed(delayedSync, 4000);
         Reminders.offer(this);
+    }
+
+    // ---- changes from outside the screens ----
+
+    /** The app while it exists, so that a change from the watch goes into the data it holds. */
+    private static MainActivity open;
+
+    /** A change made from outside the screens, such as a tap on the watch. */
+    interface Change {
+        /** True if the data changed and needs saving. */
+        boolean to(Store store) throws Exception;
+    }
+
+    /**
+     * Makes the change on the main thread, in the open app if there is one and else in the saved
+     * file, and waits for it. False if it could not be made. Not to be called on the main thread.
+     */
+    static boolean outside(final Context c, final Change change) {
+        final CountDownLatch finished = new CountDownLatch(1);
+        final boolean[] made = new boolean[1];
+        new Handler(Looper.getMainLooper()).post(new Runnable() {
+            public void run() {
+                try {
+                    if (open != null) open.take(change);
+                    else takeSaved(c, change);
+                    made[0] = true;
+                } catch (Exception e) {
+                    Log.e("Rasoi", "Change from outside failed", e);
+                } finally {
+                    finished.countDown();
+                }
+            }
+        });
+        try {
+            return finished.await(10, TimeUnit.SECONDS) && made[0];
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private void take(Change change) throws Exception {
+        if (!change.to(tour == null ? store : tour.real)) return;
+        save();
+        unsynced = true;
+        if (tour == null && !isDestroyed()) redraw();
+        handler.removeCallbacks(delayedSync);
+        handler.postDelayed(delayedSync, 1500);
+    }
+
+    private static void takeSaved(Context c, Change change) throws Exception {
+        File file = new File(c.getFilesDir(), "rasoi.json");
+        if (!file.exists()) return;
+        Store store = new Store();
+        store.load(Files.read(file));
+        if (!change.to(store)) return;
+        File tmp = new File(file.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp)) {
+            out.write(store.save().getBytes("UTF-8"));
+            out.getFD().sync();
+        }
+        if (!tmp.renameTo(file)) throw new IOException("rename failed");
+        Widget.refresh(c);
     }
 
     // ---- sync ----

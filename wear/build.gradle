@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Rasoi on the watch. It must have the phone app's package name and signing key, or the two
+// are not allowed to talk to each other.
+android {
+    namespace 'app.rasoi.wear'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.rasoi'
+        minSdk 30
+        targetSdk 34
+        versionCode((findProperty('versionCode') ?: '5') as int)
+        versionName(findProperty('versionName') ?: '0.5')
+    }
+
+    signingConfigs {
+        shared {
+            storeFile file('../app/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.shared }
+        release {
+            signingConfig signingConfigs.shared
+            minifyEnabled false
+        }
+    }
+
+    // One file of the phone app is shared, copied in before the build.
+    sourceSets {
+        main.java.srcDir "$buildDir/shared"
+    }
+
+    lint { checkReleaseBuilds false }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// How the watch reads what the phone sends lives with the phone app, where it is tested.
+tasks.register('sharedCode', Copy) {
+    from('../app/src/main/java') { include 'app/rasoi/core/WristView.java' }
+    into "$buildDir/shared"
+}
+preBuild.dependsOn 'sharedCode'
+
+dependencies {
+    // Talking to the phone, and the tile beside the watch face.
+    implementation 'com.google.android.gms:play-services-wearable:19.0.0'
+    implementation 'androidx.wear.tiles:tiles:1.4.1'
+    implementation 'androidx.wear.protolayout:protolayout:1.2.1'
+    implementation 'com.google.guava:guava:33.3.1-android'
+}
