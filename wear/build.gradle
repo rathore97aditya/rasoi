@@ -32,12 +32,9 @@ android {
         }
     }
 
-    // One file of the phone app is shared: how the watch reads what the phone sends.
+    // One file of the phone app is shared, copied in before the build.
     sourceSets {
-        main.java {
-            srcDirs = ['src/main/java', '../app/src/main/java']
-            include 'app/rasoi/wear/**', 'app/rasoi/core/WristView.java'
-        }
+        main.java.srcDir "$buildDir/shared"
     }
 
     lint { checkReleaseBuilds false }
@@ -47,6 +44,13 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+// How the watch reads what the phone sends lives with the phone app, where it is tested.
+tasks.register('sharedCode', Copy) {
+    from('../app/src/main/java') { include 'app/rasoi/core/WristView.java' }
+    into "$buildDir/shared"
+}
+preBuild.dependsOn 'sharedCode'
 
 dependencies {
     // Talking to the phone, and the tile beside the watch face.
