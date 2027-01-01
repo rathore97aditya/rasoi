@@ -16,6 +16,18 @@ public class Seeder extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         final Context c = context.getApplicationContext();
+        if (intent.getBooleanExtra("update", false)) {
+            // Made-up release: the files come from the app's own folder, not the internet.
+            WatchUpdate.source = new WatchUpdate.Source() {
+                public byte[] get(String url, app.rasoi.core.Update.Progress progress) throws java.io.IOException {
+                    String name = url.endsWith("version.json") ? "version.json" : "update.apk";
+                    Log.i("RasoiTest", "fetching " + url);
+                    return Files.readAllBytes(new File(c.getFilesDir(), name).toPath());
+                }
+            };
+            Log.i("RasoiTest", "made-up release ready");
+            return;
+        }
         final PendingResult pending = goAsync();
         new Thread(new Runnable() {
             public void run() {

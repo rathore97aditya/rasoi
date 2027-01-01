@@ -36,3 +36,10 @@ Each phone that uses Gemini needs a key typed in. It is not synced or backed up.
 When you open the app, every 5 minutes while it is open, a few seconds after a change, and when
 you tap the button.
 There is no background sync, so open the app to pick up the other person's changes.
+
+## Rasoi on a Wear OS watch
+The watch app (`wear/`) is a window onto the phone app: it shows the meals and the shopping list
+the phone sends it, and passes ticks back. It needs the updated phone app on the paired phone.
+Get `rasoi-watch.apk` from the latest release on the phone, turn on wireless debugging on the
+watch, and install the file with an app such as Wear Installer 2. It does not update itself;
+install a newer `rasoi-watch.apk` the same way when there is one.

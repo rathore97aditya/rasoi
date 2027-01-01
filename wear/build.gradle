@@ -14,6 +14,10 @@ android {
         targetSdk 34
         versionCode((findProperty('versionCode') ?: '5') as int)
         versionName(findProperty('versionName') ?: '0.5')
+<<<<<<< HEAD
+=======
+        manifestPlaceholders = [updateRepo: findProperty('updateRepo') ?: '']
+>>>>>>> main
     }
 
     signingConfigs {
@@ -45,9 +49,16 @@ android {
     }
 }
 
+<<<<<<< HEAD
 // How the watch reads what the phone sends lives with the phone app, where it is tested.
 tasks.register('sharedCode', Copy) {
     from('../app/src/main/java') { include 'app/rasoi/core/WristView.java' }
+=======
+// How the watch reads what the phone sends, and finds its updates, lives with the phone app,
+// where it is tested.
+tasks.register('sharedCode', Copy) {
+    from('../app/src/main/java') { include 'app/rasoi/core/WristView.java', 'app/rasoi/core/Update.java' }
+>>>>>>> main
     into "$buildDir/shared"
 }
 preBuild.dependsOn 'sharedCode'

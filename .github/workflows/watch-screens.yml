@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        which: [watch, phone]
+        which: [watch, update, phone]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -34,6 +34,11 @@ jobs:
         run: |
           keytool -genkeypair -keystore app/debug.keystore -storepass android -keypass android \
             -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Screens"
+          mkdir -p apks
+          gradle --no-daemon :wear:assembleDebug -PversionCode=2 -PupdateRepo=$GITHUB_REPOSITORY
+          cp wear/build/outputs/apk/debug/wear-debug.apk apks/v2.apk
+          gradle --no-daemon :wear:assembleDebug -PversionCode=1 -PupdateRepo=$GITHUB_REPOSITORY
+          cp wear/build/outputs/apk/debug/wear-debug.apk apks/v1.apk
           gradle --no-daemon :app:assembleDebug :wear:assembleDebug -Pabi=x86_64
       - name: Make sample data
         run: |

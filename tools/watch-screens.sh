@@ -9,7 +9,10 @@ export ANDROID_AVD_HOME=$HOME/.android/avd
 mkdir -p "$ANDROID_AVD_HOME" screens
 trap 'tail -20 /tmp/emulator.log || true' EXIT
 yes | $tools/sdkmanager --licenses > /dev/null || true
-if [ "$which" = watch ]; then
+if [ "$which" = update ]; then
+    image='system-images;android-36;android-wear-signed;x86_64'
+    device=wearos_large_round
+elif [ "$which" = watch ]; then
     $tools/sdkmanager --list | grep -o 'system-images;android-3[0-9][^ |]*;android-wear[^ |;]*;x86_64' | sort -u || true
     image='system-images;android-34;android-wear;x86_64'
     device=wearos_large_round
@@ -53,6 +56,15 @@ if [ "$which" = phone ]; then
 fi
 
 shot() { $adb exec-out screencap -p > "screens/$1.png"; }
+pictures() {
+    set +x
+    for f in screens/*.png; do
+        java -Djava.awt.headless=true tools/Shrink.java "$f"
+        echo "=== picture $(basename "${f%.png}.jpg")"
+        base64 -w 2000 "${f%.png}.jpg" | sed 's/^/b64 /'
+    done
+    echo "=== end of pictures"
+}
 dump() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null; $adb shell cat /sdcard/ui.xml | tr '>' '\n'; }
 # Scrolls until the thing with this spoken label or text is on screen, then taps it.
 tap() {
@@ -75,6 +87,67 @@ tap() {
 }
 down() { $adb shell input swipe 227 360 227 100 600; sleep 2; }
 start() { $adb shell am force-stop app.rasoi; $adb shell am start -W -n app.rasoi/app.rasoi.wear.WatchActivity; sleep "${1:-10}"; }
+
+if [ "$which" = update ]; then
+    dump() { $adb shell uiautomator dump /sdcard/ui.xml > /dev/null; $adb shell cat /sdcard/ui.xml | tr '>' '\n'; }
+    version() { $adb shell dumpsys package app.rasoi | grep -m1 -E "versionCode|versionName" || true; }
+    seen() { dump | grep -o -E ' text="[^"]+"' || true; }
+    # Scrolls to a button with these words and taps it.
+    tap() {
+        for try in 1 2 3 4 5 6; do
+            set -- "$1" $(dump | grep -m1 -E "text=\"$1\"" | grep -o 'bounds="[^"]*"' | grep -o '[0-9]*')
+            if [ $# -eq 5 ]; then
+                y=$((($3 + $5) / 2))
+                if [ $y -gt 40 ] && [ $y -lt 420 ]; then $adb shell input tap $((($2 + $4) / 2)) $y; sleep 6; return 0; fi
+            fi
+            $adb shell input swipe 227 330 227 150 600; sleep 2
+            set -- "$1"
+        done
+        echo "not found: $1"; return 1
+    }
+    open() {
+        $adb shell am broadcast -n app.rasoi/app.rasoi.wear.Seeder --ez update true
+        $adb shell am start -W -n app.rasoi/app.rasoi.wear.WatchActivity
+        sleep 10
+    }
+    $adb shell settings put system screen_off_timeout 1800000
+    $adb shell svc power stayon true
+    $adb install apks/v1.apk
+    put apks/v2.apk update.apk
+    sha=$(sha256sum apks/v2.apk | cut -d' ' -f1)
+    printf '{"versionCode":2,"versionName":"0.5","apkUrl":"https://github.com/rathore97aditya/rasoi/releases/download/v2/rasoi.apk","sha256":"x","watchCode":2,"watchName":"0.6-test","watchSha256":"%s","watchUrl":"https://github.com/rathore97aditya/rasoi/releases/download/v2/rasoi-watch.apk"}' "$sha" > /tmp/version.json
+    put /tmp/version.json version.json
+    version
+    echo "--- does this watch have the setting screen?"
+    $adb shell cmd package resolve-activity --brief -a android.settings.MANAGE_UNKNOWN_APP_SOURCES -d package:app.rasoi || true
+    $adb logcat -c
+    open
+    shot 1-offer-top
+    tap "Update" || true
+    shot 2-no-permission
+    seen
+    $adb shell dumpsys activity activities | grep -m3 -i -E "ResumedActivity" || true
+    $adb logcat -d -s RasoiTest:V Rasoi:V AndroidRuntime:E
+    echo "--- with the one-time permission given"
+    $adb shell am force-stop app.rasoi
+    $adb shell appops set app.rasoi REQUEST_INSTALL_PACKAGES allow
+    $adb logcat -c
+    open
+    tap "Update" || true
+    sleep 8
+    shot 3-confirm
+    seen
+    $adb shell dumpsys activity activities | grep -m3 -i -E "ResumedActivity" || true
+    tap "Update" || tap "Install" || tap "OK" || true
+    sleep 20
+    shot 4-after
+    seen
+    version
+    $adb logcat -d -s RasoiTest:V Rasoi:V AndroidRuntime:E
+    $adb shell appops get app.rasoi REQUEST_INSTALL_PACKAGES
+    pictures
+    exit 0
+fi
 
 $adb shell settings put system screen_off_timeout 1800000
 $adb shell svc power stayon true

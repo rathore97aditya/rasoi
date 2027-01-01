@@ -99,9 +99,29 @@ jobs:
           last=$(git tag -l 'v0.*' --merged HEAD | sort -V | tail -1)
           notes=$(git log ${last:+$last..}HEAD --pretty=%s | { grep -vE '^(Merge |Pictures only)' || true; } | head -5)
           [ -n "$notes" ] || notes=$(git log -1 --pretty=%s)
-          jq -n --argjson code "$CODE" --arg name "$NAME" --arg sha "$sha" \
+          # The watch is only asked to update when its own app changed; otherwise the entry from
+          # the last release is carried over, still pointing at that release's file.
+          watchCode=""
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- wear app/src/main/java/app/rasoi/core/WristView.java \
+              app/src/main/java/app/rasoi/core/Update.java; then
+            old=$(gh release download "$last" -p version.json -O - 2>/dev/null || true)
+            watchCode=$(printf '%s' "$old" | jq -r '.watchCode // empty')
+          fi
+          if [ -n "$watchCode" ]; then
+            watch=$(printf '%s' "$old" | jq '{watchCode, watchName, watchUrl, watchSha256}')
+          else
+            watch=$(jq -n --argjson code "$CODE" --arg name "$NAME" \
+              --arg sha "$(sha256sum rasoi-watch.apk | cut -d' ' -f1)" \
+              --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$NAME/rasoi-watch.apk" \
+              '{watchCode: $code, watchName: $name, watchUrl: $url, watchSha256: $sha}')
+          fi
+          jq -n --argjson watch "$watch" --argjson code "$CODE" --arg name "$NAME" --arg sha "$sha" \
             --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$NAME/rasoi.apk" \
             --arg notes "$notes" \
+<<<<<<< HEAD
             '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, notes: $notes}' > version.json
+=======
+            '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, notes: $notes} + $watch' > version.json
+>>>>>>> main
           gh release create "v$NAME" rasoi.apk rasoi-watch.apk version.json --title "Rasoi $NAME" \
             --notes "$notes" --target "$GITHUB_SHA" --latest

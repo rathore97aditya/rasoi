@@ -16,6 +16,10 @@ import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+<<<<<<< HEAD
+=======
+import app.rasoi.core.Update;
+>>>>>>> main
 import app.rasoi.core.WristView;
 import com.google.android.gms.wearable.DataClient;
 import com.google.android.gms.wearable.DataEventBuffer;
@@ -86,6 +90,17 @@ public class WatchActivity extends Activity implements DataClient.OnDataChangedL
     protected void onResume() {
         super.onResume();
         Wearable.getDataClient(this).addListener(this);
+<<<<<<< HEAD
+=======
+        if (which.equals(HOME)) {
+            WatchUpdate.changed = new Runnable() {
+                public void run() {
+                    if (seen != null && !isDestroyed()) draw();
+                }
+            };
+            WatchUpdate.check(this, false);
+        }
+>>>>>>> main
         load();
         if (which.equals(HOME) || which.equals(GROCERY)) askPhone();
     }
@@ -94,6 +109,10 @@ public class WatchActivity extends Activity implements DataClient.OnDataChangedL
     protected void onPause() {
         super.onPause();
         Wearable.getDataClient(this).removeListener(this);
+<<<<<<< HEAD
+=======
+        if (which.equals(HOME)) WatchUpdate.changed = null;
+>>>>>>> main
     }
 
     @Override
@@ -142,11 +161,25 @@ public class WatchActivity extends Activity implements DataClient.OnDataChangedL
         int at = scroll.getScrollY();
         page.removeAllViews();
         try {
+<<<<<<< HEAD
             if (seen.state == null) empty("Open Rasoi on your phone once, and your meals appear here.");
             else if (which.equals(GROCERY)) grocery();
             else if (which.equals(TODAY)) day(0);
             else if (which.equals(TOMORROW)) day(1);
             else home();
+=======
+            if (seen.state == null) {
+                empty("Open Rasoi on your phone once, and your meals appear here.");
+                if (which.equals(HOME)) updates();
+            }
+            else if (which.equals(GROCERY)) grocery();
+            else if (which.equals(TODAY)) day(0);
+            else if (which.equals(TOMORROW)) day(1);
+            else {
+                home();
+                updates();
+            }
+>>>>>>> main
         } catch (JSONException e) {
             page.removeAllViews();
             empty("Could not read what the phone sent. Update Rasoi on both.");
@@ -199,6 +232,30 @@ public class WatchActivity extends Activity implements DataClient.OnDataChangedL
         page.addView(line(from, 11, MUTED));
     }
 
+<<<<<<< HEAD
+=======
+    /** The foot of the first page: the version, and a newer one when there is one. */
+    private void updates() {
+        final Update update = WatchUpdate.available(this);
+        if (update != null) {
+            page.addView(heading("Rasoi " + update.versionName + " is ready"));
+            if (!WatchUpdate.busy) {
+                page.addView(button("Update", true, new Runnable() {
+                    public void run() { WatchUpdate.install(WatchActivity.this, update); }
+                }));
+            }
+        }
+        if (!WatchUpdate.status.isEmpty()) page.addView(line(WatchUpdate.status, 12, ACCENT));
+        TextView version = line("Rasoi " + WatchUpdate.installedName(this)
+                + (update == null ? "\nCheck for update" : ""), 11, MUTED);
+        version.setPadding(0, dp(10), 0, dp(10));
+        tap(version, new Runnable() {
+            public void run() { WatchUpdate.check(WatchActivity.this, true); }
+        });
+        page.addView(version);
+    }
+
+>>>>>>> main
     private void day(int from) throws JSONException {
         String date = date(from);
         JSONObject day = WristView.day(seen.state, date);

@@ -1556,8 +1556,36 @@ public class CoreTest {
         check(found(store, "xylophone").isEmpty(), "nothing");
     }
 
+    static void notes() throws Exception {
+        Store mine = new Store(), other = new Store();
+        Seed.apply(mine);
+        String day = "2027-01-04";
+        check(Notes.get(mine, day, "B").isEmpty(), "no note at first");
+        Notes.set(mine, day, "B", "  Less spicy  ");
+        Notes.set(mine, day, "S", "With chai");
+        check(Notes.get(mine, day, "B").equals("Less spicy"), "kept, trimmed");
+        check(Notes.get(mine, day, "L").isEmpty() && Notes.get(mine, "2027-01-05", "B").isEmpty(), "one meal only");
+        // an older phone keeps records it knows nothing of, and its changes to the meal leave them be
+        other.load(mine.save());
+        Household.setEaters(other, day, "B", Household.NOBODY);
+        mine.merge(other.toArray());
+        check(Notes.get(mine, day, "B").equals("Less spicy"), "a change to the meal keeps the note");
+        check(Notes.get(other, day, "S").equals("With chai"), "the note syncs");
+        Notes.set(mine, day, "B", "");
+        other.merge(mine.toArray());
+        check(Notes.get(other, day, "B").isEmpty(), "removal syncs");
+        Notes.set(other, day, "B", "Again");
+        mine.merge(other.toArray());
+        check(Notes.get(mine, day, "B").equals("Again"), "written again after removal");
+        StringBuilder long_ = new StringBuilder();
+        for (int i = 0; i < 500; i++) long_.append('a');
+        Notes.set(mine, day, "D", long_.toString());
+        check(Notes.get(mine, day, "D").length() == Notes.LONGEST, "not too long");
+    }
+
     public static void main(String[] args) throws Exception {
         find();
+        notes();
         targets();
         atHome();
         household();
@@ -1565,6 +1593,10 @@ public class CoreTest {
         hunger();
         demo();
         wrist();
+<<<<<<< HEAD
+=======
+        watchUpdates();
+>>>>>>> main
         basket();
         nextMeal();
         removingAndSnacks();
@@ -1783,4 +1815,25 @@ public class CoreTest {
         check(Wrist.apply(store, cook.put("do", "uncook")), "and it can be undone");
         check(!Wrist.apply(store, new org.json.JSONObject().put("do", "nonsense")), "unknown asks are ignored");
     }
+<<<<<<< HEAD
+=======
+
+    static void watchUpdates() throws Exception {
+        String repo = "me/app";
+        String json = "{\"versionCode\":9,\"versionName\":\"1.9\",\"apkUrl\":\"https://github.com/me/app/releases/download/v1/a.apk\","
+                + "\"sha256\":\"aa\",\"watchCode\":7,\"watchName\":\"1.7\",\"watchSha256\":\"bb\","
+                + "\"watchUrl\":\"https://github.com/me/app/releases/download/v1/w.apk\"}";
+        Update w = Update.watch(repo, json);
+        check(w.versionCode == 7 && w.apkUrl.endsWith("w.apk") && w.sha256.equals("bb"), "the watch's own entry");
+        check(w.newerThan(6) && !w.newerThan(7), "offered only when the watch app itself moved on");
+        check(Update.parse(repo, json).versionCode == 9, "the phone reads the file as before");
+        check(Update.watch(repo, "{\"versionCode\":9}") == null, "older releases offer the watch nothing");
+        try {
+            Update.watch(repo, json.replace("me/app/releases/download/v1/w", "else/app/releases/download/v1/w"));
+            check(false, "someone else's file");
+        } catch (java.io.IOException expected) {
+            check(true, "refused");
+        }
+    }
+>>>>>>> main
 }
