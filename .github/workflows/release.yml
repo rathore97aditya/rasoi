@@ -5,7 +5,7 @@ name: Release
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['app/**', '*.gradle', 'gradle.properties', 'test/**', '.github/workflows/release.yml']
+    paths: ['app/**', 'wear/**', '*.gradle', 'gradle.properties', 'test/**', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -76,7 +76,7 @@ jobs:
           echo "CODE=$code" >> "$GITHUB_ENV"
           echo "NAME=$name" >> "$GITHUB_ENV"
           tools/changelog.sh "$name"
-          gradle --no-daemon :app:assembleRelease \
+          gradle --no-daemon :app:assembleRelease :wear:assembleRelease \
             -PversionCode=$code -PversionName=$name -PupdateRepo=$GITHUB_REPOSITORY
 
       - name: Check the key, then publish
@@ -89,7 +89,11 @@ jobs:
           # Refuse to publish a build the installed app could not accept.
           "$signer" verify --print-certs "$apk" | grep -q 6a5875c156ab005256e2edf5a92beb3bde777c46602065aff94097267bd3957c \
             || { echo "::error::Signed with a different key than the app on the phones"; exit 1; }
+          watch=wear/build/outputs/apk/release/wear-release.apk
+          "$signer" verify --print-certs "$watch" | grep -q 6a5875c156ab005256e2edf5a92beb3bde777c46602065aff94097267bd3957c \
+            || { echo "::error::The watch app is signed with a different key"; exit 1; }
           cp "$apk" rasoi.apk
+          cp "$watch" rasoi-watch.apk
           sha=$(sha256sum rasoi.apk | cut -d' ' -f1)
           # "notes" is shown in the app's update popup: what changed since the last release.
           last=$(git tag -l 'v0.*' --merged HEAD | sort -V | tail -1)
@@ -99,5 +103,5 @@ jobs:
             --arg url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$NAME/rasoi.apk" \
             --arg notes "$notes" \
             '{versionCode: $code, versionName: $name, apkUrl: $url, sha256: $sha, notes: $notes}' > version.json
-          gh release create "v$NAME" rasoi.apk version.json --title "Rasoi $NAME" \
+          gh release create "v$NAME" rasoi.apk rasoi-watch.apk version.json --title "Rasoi $NAME" \
             --notes "$notes" --target "$GITHUB_SHA" --latest

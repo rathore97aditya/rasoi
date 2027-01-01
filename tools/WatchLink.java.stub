@@ -1,0 +1,12 @@
+package app.rasoi;
+
+import android.content.Context;
+
+/** Stands in for the watch link in a hand build, which cannot fetch the library it needs. */
+final class WatchLink {
+    private WatchLink() { }
+
+    static void push(Context context) { }
+
+    static void catchUp(Context context) { }
+}

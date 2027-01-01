@@ -1564,6 +1564,7 @@ public class CoreTest {
         units();
         hunger();
         demo();
+        wrist();
         basket();
         nextMeal();
         removingAndSnacks();
@@ -1721,4 +1722,65 @@ public class CoreTest {
         check(Staples.basic("turmeric powder") && !Staples.basic("chia seed"), "chia seeds are bought");
     }
 
+    static void wrist() throws Exception {
+        Store store = new Store();
+        Seed.apply(store);
+        String today = Dates.today(), tomorrow = Dates.plusDays(today, 1), monday = Dates.weekStart(today);
+        plan(store, today, "L", "seed-side-curd", 2);
+        plan(store, today, "L", "seed-dal", 2);
+        plan(store, tomorrow, "B", "seed-poha", 2);
+        store.saveExtra(null, IngredientParser.parse("2 l milk"), false);
+        // The same record the phone's meal notes use.
+        store.merge(new org.json.JSONArray().put(new org.json.JSONObject().put("id", "note:" + today + ":L")
+                .put("type", "note").put("updatedAt", 2).put("data", new org.json.JSONObject().put("text", "less salt"))));
+
+        org.json.JSONObject state = Wrist.snapshot(store, today, 9);
+        org.json.JSONObject next = WristView.next(state, today, tomorrow, 12);
+        check(next.getString("date").equals(today) && next.getJSONObject("meal").getString("meal").equals("L"),
+                "the watch opens on lunch at noon");
+        check(WristView.dishes(next.getJSONObject("meal")).indexOf("\nwith ") > 0, "curd goes beside the dal");
+        check(next.getJSONObject("meal").getString("note").equals("less salt"), "the note reaches the watch");
+        check(WristView.next(state, today, tomorrow, 23).getString("date").equals(tomorrow), "late means tomorrow");
+        check(WristView.next(state, Dates.plusDays(today, 30), Dates.plusDays(today, 31), 9) == null,
+                "a summary a month old says nothing");
+        check(state.toString().length() < 60000, "small enough for the watch: " + state.toString().length());
+
+        // Ticking an item and a typed one on the watch.
+        org.json.JSONArray buy = state.getJSONArray("buy");
+        check(buy.length() > 2, "things to buy");
+        org.json.JSONObject line = null, milk = null;
+        for (int i = 0; i < buy.length(); i++) {
+            org.json.JSONObject b = buy.getJSONObject(i);
+            if (b.has("key") && line == null) line = b;
+            if (b.has("extra")) milk = b;
+        }
+        org.json.JSONObject tick = new org.json.JSONObject().put("do", "buy").put("week", state.getString("week"))
+                .put("key", line.getString("key"));
+        org.json.JSONObject tickMilk = new org.json.JSONObject().put("do", "buy")
+                .put("week", state.getString("week")).put("extra", milk.getString("extra"));
+        org.json.JSONObject seen = WristView.overlay(state, java.util.Arrays.asList(tick, tickMilk));
+        check(seen.getJSONArray("buy").length() == buy.length() - 2, "the watch shows the ticks at once");
+        check(state.getJSONArray("buy").length() == buy.length(), "without changing what it was told");
+        check(Wrist.apply(store, tick) && Wrist.apply(store, tickMilk), "the phone takes the ticks");
+        check(!Wrist.apply(store, tick) && !Wrist.apply(store, tickMilk), "a tick sent twice counts once");
+        org.json.JSONObject after = Wrist.snapshot(store, today, 9);
+        check(after.getJSONArray("buy").length() == buy.length() - 2, "gone from the list");
+        check(after.getJSONArray("got").length() == 2, "and listed as ticked");
+        org.json.JSONObject untick = new org.json.JSONObject().put("do", "unbuy")
+                .put("got", after.getJSONArray("got").getJSONObject(0).getString("got"));
+        check(Wrist.apply(store, untick) && !Wrist.apply(store, untick), "untick once");
+        check(Wrist.snapshot(store, today, 9).getJSONArray("buy").length() == buy.length() - 1, "back on the list");
+
+        // Marking a dish cooked.
+        org.json.JSONObject dal = next.getJSONObject("meal").getJSONArray("dishes").getJSONObject(0);
+        org.json.JSONObject cook = new org.json.JSONObject().put("do", "cook").put("date", today)
+                .put("id", dal.getString("id"));
+        org.json.JSONObject shown = WristView.overlay(state, java.util.Arrays.asList(cook));
+        check(WristView.next(shown, today, tomorrow, 12).getJSONObject("meal").getString("meal").equals("D"),
+                "lunch is done once its main dish is ticked");
+        check(Wrist.apply(store, cook) && !Wrist.apply(store, cook), "cooked once");
+        check(Cooking.isCooked(store, dal.getString("id")), "the phone has it as cooked");
+        check(Wrist.apply(store, cook.put("do", "uncook")), "and it can be undone");
+        check(!Wrist.apply(store, new org.json.JSONObject().put("do", "nonsense")), "unknown asks are ignored");
+    }
 }
