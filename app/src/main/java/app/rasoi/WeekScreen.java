@@ -39,10 +39,12 @@ final class WeekScreen {
 
     private final MainActivity app;
     private final Ui ui;
+    private final MealNotes notes;
 
     WeekScreen(MainActivity app) {
         this.app = app;
         this.ui = app.ui;
+        this.notes = new MealNotes(app);
     }
 
     void draw(LinearLayout page) {
@@ -172,6 +174,8 @@ final class WeekScreen {
         summary.setMaxLines(1);
         summary.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(summary, Ui.weight());
+        View noted = notes.mark(date, Dates.label(date, "EEEE d MMMM"), "B", "L", "D", SNACK);
+        if (noted != null) row.addView(noted, size(36));
         row.addView(ui.icon(R.drawable.ic_expand, Ui.MUTED), new LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)));
         row.setContentDescription("open " + Dates.label(date, "EEEE d MMMM") + ": " + summary.getText());
         row.setFocusable(true);
@@ -216,7 +220,7 @@ final class WeekScreen {
         List<Integer> empty = new ArrayList<Integer>();
         for (int m = 0; m < MEALS.length; m++) {
             List<PlanEntry> dishes = in(plan, date, MEALS[m]);
-            if (dishes.isEmpty()) empty.add(m);
+            if (dishes.isEmpty() && !notes.has(date, MEALS[m])) empty.add(m);
             else {
                 LinearLayout block = ui.column();
                 block.setTag("t-meal-" + MEALS[m]);
@@ -225,7 +229,7 @@ final class WeekScreen {
             }
         }
 
-        boolean snacked = !in(plan, date, SNACK).isEmpty();
+        boolean snacked = !in(plan, date, SNACK).isEmpty() || notes.has(date, SNACK);
         if (snacked) snacks(card, date, plan);
         if (!empty.isEmpty() || !snacked) {
             LinearLayout add = ui.row();
@@ -273,7 +277,7 @@ final class WeekScreen {
                 card.addView(drawer(date, MEALS[m], MEAL_NAMES[m], dishes, plan), spaced(8));
             }
         }
-        if (in(plan, date, SNACK).isEmpty()) {
+        if (in(plan, date, SNACK).isEmpty() && !notes.has(date, SNACK)) {
             LinearLayout add = ui.row();
             add.addView(snackChip(date), beside());
             card.addView(add, spaced(10));
@@ -315,6 +319,12 @@ final class WeekScreen {
         head.addView(plus(snackSlot(date), date, SNACK), size(40));
         card.addView(head, spaced(8));
         for (PlanEntry e : dishes) card.addView(dishRow(date, e, true), spaced(2));
+        card.addView(notes.line(date, SNACK, snackSlot(date)), wrapped());
+    }
+
+    private LinearLayout.LayoutParams wrapped() {
+        return new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
     }
 
     private LinearLayout.LayoutParams size(int dp) {
@@ -416,6 +426,8 @@ final class WeekScreen {
         summary.setEllipsize(TextUtils.TruncateAt.END);
         summary.setPadding(0, 0, ui.dp(6), 0);
         row.addView(summary, Ui.weight());
+        View noted = notes.mark(date, Dates.label(date, "EEE") + " " + label.toLowerCase(java.util.Locale.US), code);
+        if (noted != null) row.addView(noted, size(36));
         if (NextMeal.cooked(app.store, plan, code)) {
             row.addView(ui.icon(R.drawable.ic_check, Ui.PRIMARY),
                     new LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)));
@@ -489,8 +501,11 @@ final class WeekScreen {
         more.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) { pickSide(date, meal, slot); }
         });
-        card.addView(more, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        LinearLayout under = ui.row();
+        under.setGravity(Gravity.CENTER_VERTICAL);
+        under.addView(more, beside());
+        under.addView(notes.line(date, meal, slot));
+        card.addView(under, wrapped());
     }
 
     /** The main course of a meal: the dal or sabzi first, then its rice or roti. */

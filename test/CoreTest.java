@@ -1556,8 +1556,36 @@ public class CoreTest {
         check(found(store, "xylophone").isEmpty(), "nothing");
     }
 
+    static void notes() throws Exception {
+        Store mine = new Store(), other = new Store();
+        Seed.apply(mine);
+        String day = "2027-01-04";
+        check(Notes.get(mine, day, "B").isEmpty(), "no note at first");
+        Notes.set(mine, day, "B", "  Less spicy  ");
+        Notes.set(mine, day, "S", "With chai");
+        check(Notes.get(mine, day, "B").equals("Less spicy"), "kept, trimmed");
+        check(Notes.get(mine, day, "L").isEmpty() && Notes.get(mine, "2027-01-05", "B").isEmpty(), "one meal only");
+        // an older phone keeps records it knows nothing of, and its changes to the meal leave them be
+        other.load(mine.save());
+        Household.setEaters(other, day, "B", Household.NOBODY);
+        mine.merge(other.toArray());
+        check(Notes.get(mine, day, "B").equals("Less spicy"), "a change to the meal keeps the note");
+        check(Notes.get(other, day, "S").equals("With chai"), "the note syncs");
+        Notes.set(mine, day, "B", "");
+        other.merge(mine.toArray());
+        check(Notes.get(other, day, "B").isEmpty(), "removal syncs");
+        Notes.set(other, day, "B", "Again");
+        mine.merge(other.toArray());
+        check(Notes.get(mine, day, "B").equals("Again"), "written again after removal");
+        StringBuilder long_ = new StringBuilder();
+        for (int i = 0; i < 500; i++) long_.append('a');
+        Notes.set(mine, day, "D", long_.toString());
+        check(Notes.get(mine, day, "D").length() == Notes.LONGEST, "not too long");
+    }
+
     public static void main(String[] args) throws Exception {
         find();
+        notes();
         targets();
         atHome();
         household();
